@@ -1,1180 +1,1242 @@
-/* Hana Drill — papan.js
-   Login & PIN, pengaturan akun, klasemen, papan nilai, riwayat (Firebase). */
-/* ===== HANA DRILL v7.11 ===== */
 (function(){
-const DB='https://hana-drill-default-rtdb.asia-southeast1.firebasedatabase.app';
-const $=id=>document.getElementById(id);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const keyOf=n=>n.trim().toLowerCase().replace(/[.$#\[\]\/\s\u0000-\u001f]+/g,'_')||'pemain';
-const ptsOf=e=>typeof e.ok==='number'?e.ok:Math.round((e.pct||0)*(e.n||0)/100);
-const noHint=e=>e.usedHint===false?1:0;
-const cmp=(a,b)=>(ptsOf(a)-ptsOf(b))||((a.pct||0)-(b.pct||0))||(noHint(a)-noHint(b));
-/* hasil terbaik satu pemain di satu ujian, dihitung dari seluruh riwayatnya */
-function bestOf(node,logs){
- const list=(logs||Object.values((node&&node.logs)||{})).filter(x=>x&&typeof x.pct==='number');
- if(node&&typeof node.pct==='number')list.push(Object.assign({},node,{qType:node.bestQType||'typing'}));
- return list.reduce((b,x)=>!b||cmp(x,b)>0?x:b,null);
-}
-const MED=['🥇','🥈','🥉'];
-const CHARACTERS=[
- {ic:'🦊',nm:'Rubah'},
- {ic:'🐱',nm:'Kucing'},
- {ic:'🐰',nm:'Kelinci'},
- {ic:'🐼',nm:'Panda'},
- {ic:'🐻',nm:'Beruang'},
- {ic:'🐨',nm:'Koala'},
- {ic:'🐯',nm:'Harimau'},
- {ic:'🦁',nm:'Singa'},
- {ic:'🐸',nm:'Kodok'},
- {ic:'🐧',nm:'Penguin'},
- {ic:'🌸',nm:'Sakura'},
- {ic:'👑',nm:'Mahkota'},
- {ic:'🦄',nm:'Unicorn'},
- {ic:'🐢',nm:'Kura-kura'},
- {ic:'🐈',nm:'Neko'},
- {ic:'🐑',nm:'Domba'},
- {ic:'🐲',nm:'Naga'},
- {ic:'🐉',nm:'Ryu'},
- {ic:'🐦‍🔥',nm:'Phoenix'},
- {ic:'🦢',nm:'Angsa'},
- {ic:'🕊️',nm:'Merpati'},
- {ic:'🦚',nm:'Merak'},
- {ic:'🐣',nm:'Anak Ayam'}
-];
-let customQuestions=null;
-
-function normalizeLogItems(rawItems){
- if(!rawItems)return [];
- const arr=Array.isArray(rawItems)?rawItems:Object.values(rawItems);
- return arr.filter(it=>it&&typeof it==='object'&&it.q&&typeof it.q==='object').map(it=>({
-  q:Object.assign({},it.q),
-  user:it.user||'',
-  ok:!!it.ok
- }));
-}
-
-function detectQTypeKey(qType,modeStr){
- const raw=String(qType||'').toLowerCase();
- if(raw==='listen'||raw==='dengar'||/dengar/i.test(modeStr||''))return 'listen';
- if(raw==='mcq'||/pilihan\s*ganda/i.test(modeStr||''))return 'mcq';
- return 'typing';
-}
-
-function qTypeLabel(tKey){
- if(tKey==='listen')return '🎧 Dengar';
- if(tKey==='mcq')return '🔘 Pilihan Ganda';
- return '⌨️ Mengetik';
-}
-
-async function fb(path,method,body){
- const c=new AbortController(),t=setTimeout(()=>c.abort(),9500);
- try{
-  const r=await fetch(DB+'/'+path+'.json',{method:method||'GET',body:body===undefined?undefined:JSON.stringify(body),signal:c.signal});
-  if(!r.ok)throw new Error('HTTP '+r.status);
-  return await r.json()
- }finally{clearTimeout(t)}
-}
-
-async function hashPin(pin,salt){
- const raw=String(salt||'')+':'+String(pin||'');
- if(window.crypto&&crypto.subtle){
-  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
-  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('')
- }
- let h=2166136261;
- for(let i=0;i<raw.length;i++){h^=raw.charCodeAt(i);h=Math.imul(h,16777619)}
- return 'f1_'+(h>>>0).toString(16)
-}
-
-const tt=document.createElement('div');tt.className='toast';document.body.appendChild(tt);let tm;
-const toast=m=>{tt.textContent=m;tt.classList.add('on');clearTimeout(tm);tm=setTimeout(()=>tt.classList.remove('on'),2600)};
-
-let celebTimer=null;
-function celebrate(icon,title,desc){
- $('celebIcon').textContent=icon||'🌸';
- $('celebTitle').textContent=title||'Berhasil!';
- $('celebDesc').textContent=desc||'';
- $('celebOverlay').classList.add('open');
- if(typeof window.__hanaBurst==='function')window.__hanaBurst();
- clearTimeout(celebTimer);
- celebTimer=setTimeout(()=>$('celebOverlay').classList.remove('open'),1350);
-}
-$('celebOverlay').onclick=()=>$('celebOverlay').classList.remove('open');
-
-/* ---------- FLOATING BUTTON TENTANG HANA ---------- */
-$('hanaFab').onclick=()=>$('aboutHanaModal').classList.add('open');
-$('aboutHanaClose').onclick=()=>$('aboutHanaModal').classList.remove('open');
-$('aboutHanaOk').onclick=()=>$('aboutHanaModal').classList.remove('open');
-$('aboutHanaModal').addEventListener('click',e=>{if(e.target===$('aboutHanaModal'))$('aboutHanaModal').classList.remove('open')});
-
-const fmtDateTime=ts=>{
- try{
-  const d=new Date(ts||Date.now());
-  return d.toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'})+' · '+d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
- }catch(e){return ''}
-};
-
-function hintBadgeHTML(usedHint){
- const noHint=usedHint===false||usedHint==='off';
- return noHint
-  ?'<span class="hint-tag off">🔥 Tanpa Petunjuk</span>'
-  :'<span class="hint-tag on">💡 Pakai Petunjuk</span>';
-}
-
-/* ---------- AUTO-DETECT INSTALLED PWA & HIDE INSTALL BUTTON WHEN INSTALLED ---------- */
-(function setupPWA(){
- const btn=$('installBtn');
- const isInstalledNow=()=>{
-  try{
-   const dm=['standalone','fullscreen','minimal-ui'].some(m=>window.matchMedia('(display-mode:'+m+')').matches);
-   const iosStandalone=window.navigator.standalone===true;
-   const fromTwa=document.referrer&&document.referrer.indexOf('android-app://')===0;
-   const savedFlag=localStorage.getItem('hana_installed')==='1';
-   if(dm||iosStandalone||fromTwa){
-    try{localStorage.setItem('hana_installed','1')}catch(_){}
-    return true;
-   }
-   return savedFlag;
-  }catch(e){return false}
- };
- let deferredPrompt=null;
- const syncInstallBtn=()=>{
-  if(!btn)return;
-  btn.classList.toggle('hidden',isInstalledNow());
- };
- syncInstallBtn();
- try{
-  const iconSvg="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd3e6'/%3E%3Cstop offset='1' stop-color='%23dcd1ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='120' fill='url(%23g)'/%3E%3Ctext x='256' y='330' font-size='260' text-anchor='middle'%3E%F0%9F%8C%B8%3C/text%3E%3C/svg%3E";
-  const manifest={
-   name:"Hana Drill — Ujian Lesson",
-   short_name:"Hana Drill",
-   description:"Latihan bahasa Jepang Lesson 1–12",
-   start_url:location.href,
-   scope:location.href.replace(/[^/]*$/,''),
-   display:"standalone",
-   orientation:"portrait",
-   background_color:"#fff7fb",
-   theme_color:"#fff7fb",
-   icons:[{src:iconSvg,sizes:"512x512",type:"image/svg+xml",purpose:"any maskable"}]
-  };
-  const mUrl=URL.createObjectURL(new Blob([JSON.stringify(manifest)],{type:'application/manifest+json'}));
-  const link=document.createElement('link');link.rel='manifest';link.href=mUrl;document.head.appendChild(link);
-
-  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
-   const swCode="const C='hana-drill-v7';self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||!e.request.url.startsWith(self.location.origin))return;e.respondWith(fetch(e.request).then(res=>{const cp=res.clone();caches.open(C).then(c=>c.put(e.request,cp)).catch(()=>{});return res}).catch(()=>caches.match(e.request)))});";
-   const swUrl=URL.createObjectURL(new Blob([swCode],{type:'application/javascript'}));
-   navigator.serviceWorker.register(swUrl).catch(()=>{});
-  }
-
-  window.addEventListener('beforeinstallprompt',e=>{
-   e.preventDefault();
-   deferredPrompt=e;
-   if(isInstalledNow()){btn.classList.add('hidden');return}
-   btn.classList.remove('hidden');
-  });
-  if(btn){
-   btn.onclick=async()=>{
-    if(isInstalledNow()){syncInstallBtn();return}
-    if(deferredPrompt){
-     deferredPrompt.prompt();
-     const res=await deferredPrompt.userChoice.catch(()=>null);
-     deferredPrompt=null;
-     if(res&&res.outcome==='accepted'){
-      try{localStorage.setItem('hana_installed','1')}catch(e){}
-      syncInstallBtn();
-     }
-    }else{
-     toast('Buka menu browser (⋮) → Install app / Tambah ke Layar Utama');
-    }
-   };
-  }
-  window.addEventListener('appinstalled',()=>{
-   deferredPrompt=null;
-   try{localStorage.setItem('hana_installed','1')}catch(e){}
-   syncInstallBtn();
-  });
-  try{window.matchMedia('(display-mode: standalone)').addEventListener('change',syncInstallBtn)}catch(e){}
- }catch(e){}
-})();
-
-/* ---------- NAVIGASI TOMBOL KEMBALI FISIK HP (HISTORY / POPSTATE) ---------- */
-(function initHardwareBack(){
- if(!window.history||!window.history.pushState)return;
- const activeScreenId=()=>{
-  const el=document.querySelector('.screen.active');
-  return el?el.id:'home';
- };
- let ignorePop=false;
-
- const pushStateFor=(scr)=>{
-  try{
-   const curState=window.history.state||{};
-   if(curState.hanaScreen===scr)return;
-   window.history.pushState({hanaScreen:scr,ts:Date.now()},'','#'+scr);
-  }catch(_){}
- };
-
- try{
-  window.history.replaceState({hanaScreen:activeScreenId(),root:true},'',location.pathname+location.search+'#'+activeScreenId());
- }catch(_){}
-
- const _origShow=window.show;
- window.show=function(id){
-  const prev=activeScreenId();
-  const res=_origShow.apply(this,arguments);
-  if(!ignorePop&&id&&id!==prev){
-   pushStateFor(id);
-  }
-  return res;
- };
-
- const closeTopModal=()=>{
-  const modals=['scoreInfoModal','delLogModal','aboutHanaModal','profileModal','playerModal','lbModal','unfillModal','exitModal'];
-  for(let i=0;i<modals.length;i++){
-   const m=$(modals[i]);
-   if(m&&m.classList.contains('open')){
-    m.classList.remove('open');
-    return true;
-   }
-  }
-  const setupEl=$('setup');
-  if(setupEl&&!setupEl.classList.contains('hidden')){
-   setupEl.classList.add('hidden');
-   return true;
-  }
-  return false;
- };
-
- window.addEventListener('popstate',()=>{
-  if(closeTopModal()){
-   pushStateFor(activeScreenId());
-   return;
-  }
-  const cur=activeScreenId();
-  if(cur==='quiz'){
-   pushStateFor('quiz');
-   if(typeof openExitModal==='function')openExitModal();
-   return;
-  }
-  if(cur==='lesson'||cur==='result'){
-   ignorePop=true;
-   try{window.show('home')}finally{ignorePop=false}
-   pushStateFor('home');
-   return;
-  }
-  pushStateFor('home');
- });
-})();
-
-/* ---------- INFO CARA HITUNG POIN ---------- */
-const closeInfo=()=>$('scoreInfoModal').classList.remove('open');
-document.querySelectorAll('[data-score-info]').forEach(b=>b.onclick=()=>$('scoreInfoModal').classList.add('open'));
-$('scoreInfoClose').onclick=$('scoreInfoOk').onclick=closeInfo;
-$('scoreInfoModal').addEventListener('click',e=>{if(e.target===$('scoreInfoModal'))closeInfo()});
-
-/* ---------- AUTH STATE, HERO MASCOT USER & PENGATURAN MODAL ---------- */
-let me=null,playersCache={},selectedIcon='🦊',profIcon='🦊',targetUser=null,lastMascotOwner='';
-try{const s=JSON.parse(sessionStorage.getItem('hana_auth_v7')||'null');if(s&&s.key&&s.name)me=s}catch(e){}
-
-function profileOf(key,entry){
- const p=(playersCache&&playersCache[key])||{};
- const isMe=me&&me.key===key;
- const name=(isMe&&me.name)||p.name||(entry&&entry.name)||key;
- const icon=(isMe&&me.icon)||p.icon||(entry&&entry.icon)||'🌸';
- return {name:name,icon:icon};
-}
-
-function syncHeroMascot(logged,curProf){
- const avEl=$('mascotAvatar');
- if(logged){
-  const nm=curProf.name;
-  if(avEl)avEl.textContent=curProf.icon||'🦊';
-  window.__mascotPhrases=[
-   'がんばろう、'+nm+'！',
-   'すごいね、'+nm+'！',
-   'いっしょにがんばろう、'+nm+' 🌸',
-   'きっとできるよ、'+nm+'！',
-   'きょうもよくがんばったね、'+nm+'！',
-   'Tap aku lagi、'+nm+'~'
+  const DB_URL = 'https://hana-drill-default-rtdb.asia-southeast1.firebasedatabase.app';
+  const AUTH_KEY = 'hana_auth_v7';
+  const AVATARS = [
+    {e:'🦊',n:'Kitsune'},
+    {e:'🐱',n:'Neko'},
+    {e:'🐰',n:'Usagi'},
+    {e:'🐻',n:'Kuma'},
+    {e:'🐼',n:'Panda'},
+    {e:'🐸',n:'Kaeru'},
+    {e:'🌸',n:'Sakura'},
+    {e:'⭐',n:'Hoshi'},
+    {e:'🍙',n:'Onigiri'},
+    {e:'🍡',n:'Dango'},
+    {e:'🌙',n:'Tsuki'},
+    {e:'🎀',n:'Ribbon'}
   ];
-  const ownerKey=me.key+'|'+curProf.icon+'|'+nm;
-  if(lastMascotOwner!==ownerKey){
-   lastMascotOwner=ownerKey;
-   if(typeof window.__sayMascot==='function')window.__sayMascot(true);
-  }
- }else{
-  if(avEl)avEl.textContent='🦊';
-  window.__mascotPhrases=[
-   'がんばろう！',
-   '一歩ずつ、がんばろう 🌸',
-   'すごい！その調子！',
-   '今日もいっしょに練習しよう！',
-   'きっとできるよ！',
-   'Tap aku lagi~'
+  const COLOR_THEMES = [
+    {id:'sakura',label:'Sakura & Ungu',sub:'Bawaan Hana',sw:['#ed78a8','#9d76c9']},
+    {id:'monochrome',label:'Monokrom + Aksen',sub:'Tombol & ikon berwarna',sw:['#27272a','#d95b8c']},
+    {id:'terracotta',label:'Terracotta & Krim',sub:'Hangat & lembut',sw:['#c85a38','#f5ebe0']},
+    {id:'cobalt',label:'Kobalt & Slate',sub:'Sejuk & tajam',sw:['#2563eb','#cbd8e6']},
+    {id:'sage',label:'Sage & Charcoal',sub:'Tenang & alami',sw:['#3f7d58','#2b3832']}
   ];
-  if(lastMascotOwner!=='guest'){
-   lastMascotOwner='guest';
-   if(typeof window.__sayMascot==='function')window.__sayMascot(true);
-  }
- }
-}
 
-function logoutCurrentUser(showMsg){
- me=null;
- try{sessionStorage.removeItem('hana_auth_v7')}catch(e){}
- syncSessionUI();
- renderLiveBoard();
- if($('lbModal').classList.contains('open'))render();
- if(showMsg!==false)toast('🚪 Kamu sudah keluar dari akun');
-}
+  let currentUser = null;
+  let playersCache = {};
+  let scoresCache = {};
+  let pendingUser = null;
+  let pickedRegIcon = AVATARS[0].e;
+  let pickedProfIcon = AVATARS[0].e;
+  let pickedProfTheme = 'sakura';
+  let regOpen = false;
+  let lbMode = 'board';
+  let lbLesson = 'all';
+  let lbKind = 'all';
+  let lbQType = 'all';
+  let pendingDeleteItem = null;
+  let isDeletingLog = false;
 
-function syncSessionUI(){
- const logged=!!(me&&me.key&&me.name);
- const curProf=logged?profileOf(me.key,me):{name:'Belum Login',icon:'👤'};
- $('profileBtn').textContent='⚙️';
- if($('setSessionAv'))$('setSessionAv').textContent=logged?curProf.icon:'👤';
- if($('setSessionName'))$('setSessionName').textContent=logged?curProf.name:'Belum Login';
- syncHeroMascot(logged,curProf);
- $('lbMe').innerHTML=logged
-  ?'<div class="lb-chip"><span class="lb-chip-ico">'+esc(curProf.icon)+'</span><div class="lb-chip-body"><span class="lb-chip-lbl">Akun aktif</span><span class="lb-chip-name">'+esc(curProf.name)+'</span></div><span class="lb-chip-dot"></span></div>'
-  :'<div class="lb-chip guest"><span class="lb-chip-ico">👤</span><div class="lb-chip-body"><span class="lb-chip-lbl">Status</span><span class="lb-chip-name">Belum login</span></div><span class="lb-chip-dot"></span></div>';
-}
+  const $ = s => document.querySelector(s);
+  const $$ = s => [...document.querySelectorAll(s)];
+  const esc = s => String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  const nameKey = n => String(n||'').trim().toLowerCase().replace(/[^a-z0-9_\u3040-\u30ff\u4e00-\u9faf-]/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'').slice(0,24);
 
-function renderRegIcons(){
- renderIconPickerInto('iconGrid',selectedIcon,function(v){selectedIcon=v;renderRegIcons()});
-}
-
-function renderIconPickerInto(containerId,currentVal,onPick){
- const el=$(containerId);
- if(!el)return;
- const prevScroll=el.scrollLeft;
- el.innerHTML=CHARACTERS.map(ch=>'<button type="button" class="ico-opt'+(ch.ic===currentVal?' sel':'')+'" data-ic="'+esc(ch.ic)+'" title="'+esc(ch.nm)+'"><span class="ico-em">'+ch.ic+'</span><span class="ico-nm">'+esc(ch.nm)+'</span></button>').join('');
- el.scrollLeft=prevScroll;
- el.querySelectorAll('.ico-opt').forEach(b=>b.onclick=()=>{
-  onPick(b.dataset.ic);
-  const picked=el.querySelector('.ico-opt.sel');
-  if(picked&&picked.scrollIntoView)picked.scrollIntoView({behavior:'smooth',inline:'nearest',block:'nearest'});
- });
-}
-
-function showPickStep(forcePickMode){
- $('authStepPick').classList.remove('hidden');
- $('authStepPin').classList.add('hidden');
- const isSwitch=!!me&&!forcePickMode;
- $('authModeBadge').textContent=isSwitch?'🔄 HALAMAN GANTI AKUN':'🔐 HALAMAN LOGIN';
- $('authModeBadge').classList.toggle('switch',isSwitch);
- $('authPickTitle').textContent=isSwitch?'Ganti Akun Pemain':'Login Hana Drill';
- $('authPickDesc').textContent=isSwitch
-  ?'Pilih akun lain untuk berpindah pemain, atau buat akun baru.'
-  :'Tap akun terdaftar untuk memasukkan PIN, atau buat akun baru.';
- $('pLogout').classList.toggle('hidden',!me);
-}
-
-function showPinStep(userObj){
- targetUser=userObj;
- $('authStepPick').classList.add('hidden');
- $('authStepPin').classList.remove('hidden');
- const isSwitch=!!me;
- $('authModeBadge').textContent=isSwitch?'🔑 VERIFIKASI PIN · GANTI AKUN':'🔑 VERIFIKASI PIN · LOGIN';
- $('authModeBadge').classList.toggle('switch',isSwitch);
- $('pinTargetIcon').textContent=userObj.icon||'🌸';
- $('pinTargetName').textContent=userObj.name;
- $('pinTargetSub').textContent=userObj.hasPin
-  ?'Masukkan Hana PIN untuk masuk ke akun '+userObj.name
-  :'Akun ini belum punya PIN. Ketik 4–6 digit PIN baru untuk menguncinya.';
- $('pinVerifyBtn').textContent=userObj.hasPin?'Buka Akun 🌸':'Simpan PIN & Masuk 🌸';
- $('pinVerifyInput').value='';
- $('pinVerifyErr').textContent='';
- updatePinDots('');
- setTimeout(()=>$('pinVerifyInput').focus(),90);
-}
-
-function updatePinDots(val){
- const len=String(val||'').length;
- $('pinDots').querySelectorAll('.pdot').forEach((d,i)=>d.classList.toggle('fill',i<len));
-}
-$('pinVerifyInput').addEventListener('input',e=>{
- $('pinVerifyErr').textContent='';
- updatePinDots(e.target.value);
-});
-
-async function openPlayer(forcePickMode){
- $('regBox').classList.add('hidden');
- $('regErr').textContent='';
- showPickStep(!!forcePickMode);
- $('playerModal').classList.add('open');
- $('pList').innerHTML='<div style="grid-column:1/-1;text-align:center;font-size:12px;color:var(--muted);padding:10px">⏳ Memuat daftar akun…</div>';
- renderRegIcons();
- try{
-  playersCache=(await fb('players','GET'))||{};
-  const keys=Object.keys(playersCache);
-  if(!keys.length){
-   $('pList').innerHTML='';
-   $('regBox').classList.remove('hidden');
-  }else{
-   $('pList').innerHTML=keys.map(k=>{
-    const p=playersCache[k]||{};
-    const nm=p.name||k;
-    const ic=p.icon||'🌸';
-    const isCur=me&&me.key===k;
-    return '<button type="button" class="ucard'+(isCur?' active':'')+'" data-k="'+esc(k)+'"><div class="uico">'+esc(ic)+'</div><div class="uname">'+esc(nm)+'</div><div class="utag">'+(isCur?'● Sedang aktif':(p.pinHash?'🔒 Terkunci PIN':'✨ Atur PIN'))+'</div></button>';
-   }).join('');
-   $('pList').querySelectorAll('.ucard').forEach(b=>b.onclick=()=>{
-    const k=b.dataset.k,p=playersCache[k]||{};
-    showPinStep({key:k,name:p.name||k,icon:p.icon||'🌸',hasPin:!!p.pinHash,pinHash:p.pinHash||''});
-   });
-  }
- }catch(e){
-  playersCache={};
-  $('pList').innerHTML='<div style="grid-column:1/-1;text-align:center;font-size:12px;color:var(--bad)">Gagal memuat akun. Cek internet.</div>';
- }
-}
-
-$('toggleRegBtn').onclick=()=>{
- $('regBox').classList.toggle('hidden');
- $('regErr').textContent='';
- if(!$('regBox').classList.contains('hidden'))$('regName').focus();
-};
-$('pinBackBtn').onclick=()=>showPickStep(false);
-$('authClose').onclick=()=>$('playerModal').classList.remove('open');
-
-$('pinVerifyBtn').onclick=async()=>{
- if(!targetUser)return;
- const pin=String($('pinVerifyInput').value||'').trim();
- if(pin.length<4){$('pinVerifyErr').textContent='PIN minimal 4 karakter/digit.';$('pinVerifyInput').focus();return}
- const h=await hashPin(pin,targetUser.key);
- if(targetUser.hasPin){
-  if(h!==targetUser.pinHash){
-   $('pinVerifyErr').textContent='PIN salah! Coba lagi.';
-   $('pinVerifyInput').value='';updatePinDots('');$('pinVerifyInput').focus();
-   return;
-  }
- }else{
-  await fb('players/'+targetUser.key,'PATCH',{name:targetUser.name,icon:targetUser.icon,pinHash:h,updatedAt:Date.now()}).catch(()=>{});
- }
- const wasLogged=!!me;
- me={key:targetUser.key,name:targetUser.name,icon:targetUser.icon};
- try{sessionStorage.setItem('hana_auth_v7',JSON.stringify(me))}catch(e){}
- $('playerModal').classList.remove('open');
- syncSessionUI();
- renderLiveBoard();
- celebrate(me.icon,wasLogged?'Akun Diganti!':'Login Berhasil!',me.name+' siap latihan 🌸');
-};
-$('pinVerifyInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('pinVerifyBtn').click()});
-
-$('regSubmit').onclick=async()=>{
- const name=String($('regName').value||'').trim().slice(0,20);
- const pin=String($('regPin').value||'').trim();
- const pin2=String($('regPin2').value||'').trim();
- if(!name){$('regErr').textContent='Isi nama pemain dulu.';$('regName').focus();return}
- const k=keyOf(name);
- if(playersCache[k]&&playersCache[k].pinHash){
-  $('regErr').textContent='Nama ini sudah terdaftar. Klik kartunya di atas untuk login.';
-  return;
- }
- if(pin.length<4){$('regErr').textContent='PIN minimal 4 digit/karakter.';$('regPin').focus();return}
- if(pin!==pin2){$('regErr').textContent='Konfirmasi PIN tidak cocok.';$('regPin2').focus();return}
- const h=await hashPin(pin,k);
- const payload={name:name,icon:selectedIcon,pinHash:h,updatedAt:Date.now()};
- await fb('players/'+k,'PATCH',payload).catch(()=>{});
- playersCache[k]=payload;
- me={key:k,name:name,icon:selectedIcon};
- try{sessionStorage.setItem('hana_auth_v7',JSON.stringify(me))}catch(e){}
- $('playerModal').classList.remove('open');
- syncSessionUI();
- renderLiveBoard();
- celebrate(selectedIcon,'Akun Dibuat!','Selamat datang, '+name+' 🌸');
-};
-
-$('pLogout').onclick=()=>{
- $('playerModal').classList.remove('open');
- logoutCurrentUser(true);
-};
-
-$('setLogoutBtn').onclick=()=>{
- $('profileModal').classList.remove('open');
- logoutCurrentUser(true);
-};
-
-/* ---------- SINKRONISASI NAMA & IKON KE DATA SKOR & RIWAYAT ---------- */
-async function syncScoresProfile(playerKey,newName,newIcon){
- try{
-  const scoresAll=await fb('scores','GET');
-  if(!scoresAll||typeof scoresAll!=='object')return;
-  const patchMap={};
-  Object.keys(scoresAll).forEach(bd=>{
-   const boardObj=scoresAll[bd];
-   if(boardObj&&boardObj[playerKey]&&typeof boardObj[playerKey]==='object'){
-    patchMap['scores/'+bd+'/'+playerKey+'/name']=newName;
-    patchMap['scores/'+bd+'/'+playerKey+'/icon']=newIcon;
-    const logs=boardObj[playerKey].logs;
-    if(logs&&typeof logs==='object'){
-     Object.keys(logs).forEach(lid=>{
-      patchMap['scores/'+bd+'/'+playerKey+'/logs/'+lid+'/name']=newName;
-      patchMap['scores/'+bd+'/'+playerKey+'/logs/'+lid+'/icon']=newIcon;
-     });
+  function sanitizeTheme(t){
+    if(window.HanaTheme && typeof window.HanaTheme.sanitize === 'function'){
+      return window.HanaTheme.sanitize(t);
     }
-   }
-  });
-  if(Object.keys(patchMap).length){
-   await fb('','PATCH',patchMap);
-  }
- }catch(e){}
-}
-
-/* ---------- PENGATURAN MODAL (UBAH NAMA, IKON & PASSWORD/PIN) ---------- */
-function renderProfIcons(){
- renderIconPickerInto('profIconGrid',profIcon,function(v){
-  profIcon=v;
-  $('profCurAvatar').textContent=v;
-  renderProfIcons();
- });
-}
-
-async function openProfile(){
- $('profErr').textContent='';
- $('profOldPin').value='';$('profNewPin').value='';$('profNewPin2').value='';
- if(!me){
-  $('profileNeedLogin').classList.remove('hidden');
-  $('profileForm').classList.add('hidden');
-  $('profileModal').classList.add('open');
-  return;
- }
- $('profileNeedLogin').classList.add('hidden');
- $('profileForm').classList.remove('hidden');
- try{
-  const p=await fb('players/'+me.key,'GET');
-  if(p){
-   playersCache[me.key]=p;
-   me.name=p.name||me.name;
-   me.icon=p.icon||me.icon;
-   try{sessionStorage.setItem('hana_auth_v7',JSON.stringify(me))}catch(e){}
-  }
- }catch(e){}
- profIcon=me.icon||'🌸';
- $('setSessionAv').textContent=profIcon;
- $('setSessionName').textContent=me.name;
- $('profCurAvatar').textContent=profIcon;
- $('profCurName').textContent=me.name;
- $('profNameInput').value=me.name;
- renderProfIcons();
- $('profileModal').classList.add('open');
-}
-
-$('profileBtn').onclick=openProfile;
-$('profileClose').onclick=()=>$('profileModal').classList.remove('open');
-$('profileGoLogin').onclick=()=>{$('profileModal').classList.remove('open');openPlayer(false)};
-
-$('profSaveBtn').onclick=async()=>{
- if(!me)return;
- const newName=String($('profNameInput').value||'').trim().slice(0,20);
- const oldPin=String($('profOldPin').value||'').trim();
- const newPin=String($('profNewPin').value||'').trim();
- const newPin2=String($('profNewPin2').value||'').trim();
- if(!newName){$('profErr').textContent='Nama tidak boleh kosong.';$('profNameInput').focus();return}
-
- let curPlayer=playersCache[me.key]||{};
- try{const fresh=await fb('players/'+me.key,'GET');if(fresh)curPlayer=fresh}catch(e){}
-
- let nextPinHash=curPlayer.pinHash||'';
- if(newPin||newPin2){
-  if(newPin.length<4){$('profErr').textContent='PIN baru minimal 4 karakter/digit.';$('profNewPin').focus();return}
-  if(newPin!==newPin2){$('profErr').textContent='Konfirmasi PIN baru tidak cocok.';$('profNewPin2').focus();return}
-  if(curPlayer.pinHash){
-   if(!oldPin){$('profErr').textContent='Masukkan PIN saat ini untuk mengubah PIN.';$('profOldPin').focus();return}
-   const oldH=await hashPin(oldPin,me.key);
-   if(oldH!==curPlayer.pinHash){$('profErr').textContent='PIN saat ini salah!';$('profOldPin').focus();return}
-  }
-  nextPinHash=await hashPin(newPin,me.key);
- }
-
- const payload={name:newName,icon:profIcon,pinHash:nextPinHash,updatedAt:Date.now()};
- await fb('players/'+me.key,'PATCH',payload).catch(()=>{});
- playersCache[me.key]=Object.assign({},curPlayer,payload);
- me={key:me.key,name:newName,icon:profIcon};
- try{sessionStorage.setItem('hana_auth_v7',JSON.stringify(me))}catch(e){}
-
- await syncScoresProfile(me.key,newName,profIcon);
-
- $('profileModal').classList.remove('open');
- syncSessionUI();
- renderLiveBoard();
- if($('lbModal').classList.contains('open'))render();
- celebrate(profIcon,'Pengaturan Disimpan!',newName+' · Perubahan tersimpan');
-};
-
-$('openLbHomeBtn').onclick=()=>openLb();
-
-/* ---------- SIMPAN SKOR & RIWAYAT (TERMASUK SNAPSHOT BUTIR SOAL & JENIS SOAL) ---------- */
-function note(){
- let n=$('fbNote');
- if(!n){n=document.createElement('div');n.id='fbNote';const rb=$('result').querySelector('.resultbox');rb.after(n)}
- return n
-}
-
-function summarizeSessionTopic(){
- const tags=[...new Set((pool||[]).map(q=>q.source||q.tag).filter(Boolean))];
- if(!tags.length)return 'Seluruh bank soal';
- if(tags.length<=2)return tags.join(' · ');
- return tags.slice(0,2).join(' · ')+' (+'+(tags.length-2)+' lagi)';
-}
-
-function cloneQuestionForLog(q){
- if(!q||typeof q!=='object')return null;
- return {
-  tag:q.tag||'',
-  source:q.source||'',
-  jp:q.jp||'',
-  kana:q.kana||'',
-  id:q.id||'',
-  blank:q.blank||'',
-  answers:Array.isArray(q.answers)?q.answers.slice():undefined,
-  explain:q.explain||'',
-  special:!!q.special,
-  alt:Array.isArray(q.alt)?q.alt.slice():undefined
- };
-}
-
-function buildQuestionSnapshot(){
- return (pool||[]).map((q,i)=>{
-  const ansObj=answers[i]||{};
-  const userVal=cfg.type==='typing'?(ansObj.value||''):(ansObj.chosen||'');
-  const isOk=!!correct(q,ansObj);
-  return {
-   q:cloneQuestionForLog(q),
-   user:userVal,
-   ok:isOk
-  };
- });
-}
-
-async function record(){
- const ok=+$('correct').textContent||0,n=+$('total').textContent||0;
- if(!n)return;
- const pct=Math.round(ok/n*100),nt=note();
- if(!me){
-  nt.innerHTML='Skor <b>tidak tersimpan</b> karena belum login.<br><button class="fbbtn" id="fbPick">Login Sekarang</button>';
-  $('fbPick').onclick=()=>openPlayer(false);
-  return;
- }
- nt.textContent='⏳ Menyimpan nilai & riwayat…';
- const prof=profileOf(me.key,me);
- const board='L'+lesson+'_'+kind,L=lesson,K=kind,nowTs=Date.now();
- const topic=summarizeSessionTopic();
- const usedHint=cfg.hint!=='off';
- const qTypeKey=cfg.listen?'listen':(cfg.type==='mcq'?'mcq':'typing');
- const modeLabel=(cfg.listen?'Dengar':cfg.type==='mcq'?'Pilihan ganda':'Mengetik')+' · '+(cfg.dir==='idjp'?'ID→JP':'JP→ID');
- const snapshot=buildQuestionSnapshot();
- const logEntry={
-  name:prof.name,
-  icon:prof.icon,
-  playerKey:me.key,
-  lesson:L,
-  kind:K,
-  qType:qTypeKey,
-  topic:topic,
-  mode:modeLabel,
-  cfg:Object.assign({},cfg),
-  items:snapshot,
-  usedHint:usedHint,
-  pct:pct,
-  ok:ok,
-  n:n,
-  at:nowTs
- };
- try{
-  const all=await fb('scores/'+board,'GET')||{};
-  const mine=all[me.key]||{},prev=bestOf(mine),has=!!prev;
-  const cur={pct:pct,ok:ok,n:n,usedHint:usedHint};
-  const better=!has||cmp(cur,prev)>0;
-  const upd={name:prof.name,icon:prof.icon,last:pct,lastAt:nowTs,lastTopic:topic,lastHint:usedHint,lastQType:qTypeKey,plays:(mine.plays||0)+1};
-  if(better)Object.assign(upd,{pct:pct,ok:ok,n:n,at:nowTs,topic:topic,meta:modeLabel,usedHint:usedHint,bestQType:qTypeKey});
-  await fb('scores/'+board+'/'+me.key,'PATCH',upd);
-  await fb('scores/'+board+'/'+me.key+'/logs','POST',logEntry);
-
-  const myBest=better?cur:prev;
-  let rival=null;
-  Object.keys(all).forEach(k=>{if(k===me.key)return;const e=bestOf(all[k]);if(e&&(!rival||cmp(e,rival)>0))rival=Object.assign({},e,{playerKey:k})});
-  let h=better
-   ?(has?'🏆 <b>Rekor baru!</b> '+ok+' poin (sebelumnya '+ptsOf(prev)+' poin)':'🏆 <b>Tersimpan:</b> '+ok+' poin')
-   :'✅ <b>'+ok+' poin</b> tercatat di riwayat ('+esc(fmtDateTime(nowTs))+').';
-  h+=' · '+(usedHint?'<b>Pakai Petunjuk</b>':'<b>Tanpa Petunjuk 🔥</b>');
-  if(rival){
-   const rProf=profileOf(rival.playerKey||'',rival);
-   const c=cmp(myBest,rival),rn=esc(rProf.name||'Lawan');
-   h+='<br>'+(c>0?'🔥 Kamu unggul dari <b>'+rn+'</b> ('+ptsOf(rival)+' poin)!':c<0?'😤 <b>'+rn+'</b> masih memimpin ('+ptsOf(rival)+' poin). Kejar!':'🤝 Seri dengan <b>'+rn+'</b>!');
-  }
-  h+='<br><button class="fbbtn" id="fbOpen">🏆 Lihat Papan Nilai</button>';
-  nt.innerHTML=h;$('fbOpen').onclick=()=>openLb(L,K);
-  renderLiveBoard();
- }catch(e){
-  nt.innerHTML='⚠️ Gagal menyimpan nilai. Cek koneksi.<br><button class="fbbtn" id="fbRetry">Coba lagi</button>';
-  $('fbRetry').onclick=record
- }
-}
-const _fin=window.finish;
-window.finish=function(){
- customQuestions=null;
- const r=_fin.apply(this,arguments);
- try{if($('result').classList.contains('active'))record()}catch(e){}
- return r
-};
-
-/* ---------- ULANGI SOAL DARI PAPAN RIWAYAT (SEMUA / YANG SALAH) ---------- */
-const _origBuild=window.build;
-window.build=function(){
- if(Array.isArray(customQuestions)&&customQuestions.length){
-  const list=customQuestions.map(q=>Object.assign({},q));
-  customQuestions=null;
-  pool=list;
-  answers=pool.map(()=>({value:"",chosen:"",options:null}));
-  pos=0;
-  last={lesson:lesson,kind:kind,cfg:Object.assign({},cfg)};
-  if(typeof window.__resetQuizNav==='function')window.__resetQuizNav();
-  $("quizTitle").textContent=kind==="kotoba"?"Ujian Kotoba":"Ujian Materi";
-  $("quizMeta").textContent="Lesson "+lesson+" · "+(cfg.dir==="idjp"?"Indonesia → Jepang":"Jepang → Indonesia")+" · "+(cfg.order==="ordered"?"Urut":"Acak")+" · "+(cfg.listen?"Dengar":cfg.type==="typing"?"Mengetik":"Pilihan ganda")+" · "+(cfg.hint==="on"?"Pakai Petunjuk":"Tanpa Petunjuk");
-  renderQ();
-  show("quiz");
-  return;
- }
- return _origBuild.apply(this,arguments);
-};
-$('begin').onclick=window.build;
-
-function fallbackBankForLog(entry){
- const l=+entry.lesson||1;
- const k=entry.kind==='kotoba'?'kotoba':'materi';
- const prevL=lesson,prevK=kind,prevCfg=Object.assign({},cfg);
- lesson=l;kind=k;cfg.type='typing';cfg.listen=false;
- let list=[];
- try{list=sourcePool().slice()}catch(_){list=[]}
- lesson=prevL;kind=prevK;cfg=prevCfg;
- const targetCount=Math.min(Math.max(+entry.n||5,1),list.length);
- return list.slice(0,targetCount).map(q=>({q:cloneQuestionForLog(q),user:'',ok:false}));
-}
-
-function replayFromLog(entry,mode){
- const l=+entry.lesson||1;
- const k=entry.kind==='kotoba'?'kotoba':'materi';
- const savedCfg=entry.cfg&&typeof entry.cfg==='object'?Object.assign({},entry.cfg):{};
- const items=normalizeLogItems(entry.items);
- const sourceItems=items.length?items:fallbackBankForLog(entry);
-
- let selected=[];
- if(mode==='wrong'){
-  selected=sourceItems.filter(it=>!it.ok&&it.q).map(it=>it.q);
-  if(!selected.length){
-   toast('🎉 Tidak ada soal salah pada sesi ini!');
-   return;
-  }
- }else{
-  selected=sourceItems.filter(it=>it.q).map(it=>it.q);
-  if(!selected.length){
-   toast('⚠️ Soal pada riwayat ini tidak tersedia.');
-   return;
-  }
- }
-
- $('lbModal').classList.remove('open');
- lesson=l;
- kind=k;
- cfg={
-  count:String(selected.length),
-  dir:savedCfg.dir==='jpid'?'jpid':'idjp',
-  order:'ordered',
-  type:savedCfg.type==='mcq'?'mcq':'typing',
-  hint:entry.usedHint===false||savedCfg.hint==='off'?'off':'on',
-  listen:!!savedCfg.listen
- };
- customQuestions=selected;
- window.build();
- if(cfg.listen&&$('quizMeta')){
-  $('quizMeta').textContent=$('quizMeta').textContent.replace('Mengetik','Dengar');
- }
- toast(mode==='wrong'
-  ?'🎯 Mengulang '+selected.length+' soal yang salah!'
-  :'🔁 Mengulang '+selected.length+' soal dari riwayat!');
-}
-
-/* ---------- HAPUS PAPAN RIWAYAT + RECALCULATE REKOR TERBAIK AKUN ---------- */
-let pendingDeleteLog=null;
-
-function openDeleteLogModal(info){
- pendingDeleteLog=info;
- const label=info&&info.topic?' ('+info.topic+')':'';
- $('delLogDesc').innerHTML='Papan riwayat <b>'+esc((info&&info.lessonLabel)||'')+esc(label)+'</b> akan dihapus permanen dari akunmu dan skor terbaik akan disesuaikan otomatis.';
- $('delLogModal').classList.add('open');
-}
-
-function closeDeleteLogModal(){
- pendingDeleteLog=null;
- $('delLogModal').classList.remove('open');
-}
-
-$('cancelDelLog').onclick=closeDeleteLogModal;
-$('delLogModal').addEventListener('click',e=>{if(e.target===$('delLogModal'))closeDeleteLogModal()});
-
-$('confirmDelLog').onclick=async()=>{
- if(!pendingDeleteLog||!me)return;
- const {board,logId,playerKey}=pendingDeleteLog;
- const targetKey=playerKey||me.key;
- closeDeleteLogModal();
- toast('🗑️ Menghapus riwayat…');
- try{
-  await fb('scores/'+board+'/'+targetKey+'/logs/'+logId,'DELETE');
-  const remObj=(await fb('scores/'+board+'/'+targetKey+'/logs','GET'))||{};
-  const remList=Object.values(remObj).filter(Boolean);
-  const prevNode=(await fb('scores/'+board+'/'+targetKey,'GET'))||{};
-  const prof=profileOf(targetKey,prevNode);
-
-  if(!remList.length){
-   await fb('scores/'+board+'/'+targetKey,'DELETE');
-  }else{
-   remList.sort((a,b)=>(a.at||0)-(b.at||0));
-   let best=remList[0];
-   for(let i=1;i<remList.length;i++){
-    if(cmp(remList[i],best)>0)best=remList[i];
-   }
-   const latest=remList[remList.length-1];
-   const patchedNode={
-    name:prof.name,
-    icon:prof.icon,
-    pct:best.pct,
-    ok:best.ok||0,
-    n:best.n||0,
-    at:best.at||Date.now(),
-    topic:best.topic||'',
-    meta:best.mode||'',
-    usedHint:best.usedHint!==false,
-    bestQType:best.qType||'typing',
-    last:latest.pct,
-    lastAt:latest.at||Date.now(),
-    lastTopic:latest.topic||'',
-    lastHint:latest.usedHint!==false,
-    lastQType:latest.qType||'typing',
-    plays:remList.length
-   };
-   await fb('scores/'+board+'/'+targetKey,'PATCH',patchedNode);
-  }
-  toast('✅ Riwayat terhapus & papan diperbarui!');
-  renderLiveBoard();
-  if($('lbModal').classList.contains('open'))render();
- }catch(e){
-  toast('⚠️ Gagal menghapus riwayat. Cek koneksi.');
- }
-};
-
-/* ---------- BANTER / LEDEKAN RINGKAS PER JALUR (AKU / KAMU + GAYA "BOS") ---------- */
-function buildBanterCard(rows,catLabel,qTypeKey,myKey){
- const activeRows=rows.filter(r=>typeof r.pct==='number');
- if(!activeRows.length)return '';
- const top=activeRows[0];
- const second=activeRows[1]||null;
- const topProf=profileOf(top.key,top);
- const topName=topProf.name;
- const topIsMe=!!(myKey&&top.key===myKey);
- const myRow=myKey?activeRows.find(r=>r.key===myKey):null;
- const gap=second?(ptsOf(top)-ptsOf(second)):100;
-
- const linePool=(tKey,role)=>{
-  if(tKey==='listen'){
-   if(role==='me_lead'){
-    return gap<=2
-     ?'Kuping aman, suara masuk semua—masih Aku di depan, Bos, wleee~ 🎧'
-     :'Dengar jelas, skor aman—jalur ini Aku pegang dulu, Bos~ 😎';
-   }
-   if(role==='tight')return 'Selisih tipis di Dengar, Bos! Jangan sampai lengah ya~';
-   return 'Di Dengar Bos '+topName+' lagi di depan—ayo Kamu kejar!';
-  }
-  if(tKey==='mcq'){
-   if(role==='me_lead'){
-    return gap<=2
-     ?'Opsi aman, poin melaju—Aku masih mimpin nih, Bos, wleee~ 🔘'
-     :'Sekali klik langsung kena—jalur ini masih milik Aku, Bos~ 😎';
-   }
-   if(role==='tight')return 'Ketat banget di Pilihan Ganda, Bos! Beda dikit doang nih!';
-   return 'Di Pilihan Ganda Bos '+topName+' masih unggul—ayo Kamu susul!';
-  }
-  if(tKey==='typing'){
-   if(role==='me_lead'){
-    return gap<=2
-     ?'Jari aman, ejaan aman—takhta masih Aku dudukin, Bos, wleee~ ⌨️'
-     :'Ngetik lancar, posisi aman—Aku masih di atas angin, Bos~ 😎';
-   }
-   if(role==='tight')return 'Skor Mengetik nempel ketat nih, Bos! Siap-siap adu cepat!';
-   return 'Di Mengetik Bos '+topName+' masih mimpin—ayo Kamu balas, Bos!';
-  }
-  if(role==='me_lead')return 'Papan jalur ini masih Aku pegang, Bos—siap Kamu tantang? wleee~ 👑';
-  if(role==='tight')return 'Persaingan ketat banget di jalur ini, Bos! Ayo Kamu gas!';
-  return 'Di jalur ini Bos '+topName+' masih di depan—ayo Kamu kejar!';
- };
-
- let role='chase';
- if(topIsMe)role='me_lead';
- else if(myRow&&ptsOf(top)-ptsOf(myRow)<=3)role='tight';
-
- const quote=linePool(qTypeKey,role);
- const tagLbl=qTypeKey==='all'?(catLabel+' · SEMUA'):(catLabel+' · '+qTypeLabel(qTypeKey).toUpperCase());
-
- return '<div class="banter-card">'
-  +'<div class="banter-head"><span>👑 '+esc(tagLbl)+'</span><span>'+esc(topProf.icon)+' '+esc(topName)+' ('+ptsOf(top)+' poin)</span></div>'
-  +'<div class="banter-who">'+esc(topName)+' memimpin dengan '+ptsOf(top)+' poin</div>'
-  +'<p class="banter-quote">"'+esc(quote)+'"</p>'
-  +'</div>';
-}
-
-/* ---------- KLASEMEN TERKINI DI BERANDA ---------- */
-async function renderLiveBoard(){
- const leaderEl=$('liveLeader'),gridEl=$('liveGrid'),badgeEl=$('liveBadge');
- if(!leaderEl||!gridEl)return;
- try{
-  const allScores=(await fb('scores','GET'))||{};
-  if(badgeEl){badgeEl.textContent='LIVE';badgeEl.dataset.sync='1';syncThemeColor()}
-  const map={};
-  Object.keys(allScores).forEach(bd=>{
-   const users=allScores[bd]||{};
-   Object.keys(users).forEach(uk=>{
-    const e=users[uk],best=e&&bestOf(e);
-    if(!best)return;
-    const prof=profileOf(uk,e);
-    const r=map[uk]||(map[uk]={key:uk,name:prof.name,icon:prof.icon,ok:0,n:0,plays:0,exams:0});
-    r.ok+=ptsOf(best);r.n+=best.n||0;r.exams++;
-    r.plays+=Object.keys(e.logs||{}).length||e.plays||1;
-    r.pct=r.n?Math.round(r.ok/r.n*100):0;
-   });
-  });
-  Object.keys(playersCache).forEach(uk=>{
-   const prof=profileOf(uk,playersCache[uk]);
-   if(map[uk]){map[uk].name=prof.name;map[uk].icon=prof.icon}
-  });
-
-  const rows=Object.values(map).sort(cmp).reverse();
-  if(!rows.length){
-   leaderEl.innerHTML='Belum ada nilai tercatat. Mulai latihan di lesson mana pun untuk mengisi klasemen!';
-   gridEl.innerHTML='';
-   return;
+    return COLOR_THEMES.some(x=>x.id===t) ? t : 'sakura';
   }
 
-  const top=rows[0];
-  const isTopMe=!!(me&&top.key===me.key);
-  const lead='👑 <b>'+esc(top.name)+'</b> memimpin dengan <b>'+top.ok+' poin</b>.';
-  if(me&&isTopMe){
-   leaderEl.innerHTML=lead+' Kamu di posisi <b>#1</b>! Pertahankan tahtamu!';
-  }else if(me){
-   const myRow=rows.find(r=>r.key===me.key);
-   leaderEl.innerHTML=lead+(myRow?' Posisimu: <b>#'+(rows.indexOf(myRow)+1)+' ('+myRow.ok+' poin)</b>.':' Selesaikan ujian untuk masuk papan!');
-  }else{
-   leaderEl.innerHTML=lead+' Login untuk mencatat poinmu!';
+  function applyThemeForUser(user){
+    const key = user && user.key ? user.key : null;
+    let theme = 'sakura';
+    if(key){
+      const p = playersCache[key] || {};
+      if(p.colorTheme){
+        theme = sanitizeTheme(p.colorTheme);
+      } else if(user.colorTheme){
+        theme = sanitizeTheme(user.colorTheme);
+      } else if(window.HanaTheme && typeof window.HanaTheme.getForUser === 'function'){
+        theme = sanitizeTheme(window.HanaTheme.getForUser(key));
+      }
+    } else if(window.HanaTheme && typeof window.HanaTheme.getForUser === 'function'){
+      theme = sanitizeTheme(window.HanaTheme.getForUser(null));
+    }
+    if(window.HanaTheme && typeof window.HanaTheme.apply === 'function'){
+      window.HanaTheme.apply(theme, key);
+    }
+    return theme;
   }
 
-  gridEl.innerHTML=rows.slice(0,6).map((r,idx)=>{
-   const rank=idx+1;
-   const isMe=!!(me&&r.key===me.key);
-   const badge=MED[idx]||('#'+rank);
-   return '<div class="live-card'+(rank===1?' top1':'')+(isMe?' me-card':'')+'">'
-    +'<div class="live-left">'
-    +'<div class="live-rank">'+badge+'</div>'
-    +'<div class="live-ico">'+esc(r.icon||'🌸')+'</div>'
-    +'<div class="live-info">'
-    +'<div class="lname">'+esc(r.name)+(isMe?' <span style="font-size:10.5px;color:var(--purple)">(Kamu)</span>':'')+'</div>'
-    +'<div class="lmeta">Akurasi '+r.pct+'% · '+r.exams+' ujian</div>'
-    +'</div></div>'
-    +'<div class="lpts">'+r.ok+'<small>poin</small></div>'
-    +'</div>';
-  }).join('');
- }catch(e){
-  if(badgeEl)badgeEl.textContent='OFFLINE';
-  leaderEl.innerHTML='Tidak dapat memuat klasemen saat ini.';
-  gridEl.innerHTML='';
- }
-}
+  async function syncThemeToFirebase(userKey, themeId){
+    const clean = sanitizeTheme(themeId);
+    if(window.HanaTheme && typeof window.HanaTheme.apply === 'function'){
+      window.HanaTheme.apply(clean, userKey || null);
+    }
+    if(!userKey) return;
+    if(playersCache[userKey]) playersCache[userKey].colorTheme = clean;
+    if(currentUser && currentUser.key === userKey) currentUser.colorTheme = clean;
+    saveSession(currentUser);
+    try{
+      await fbFetch(`/players/${encodeURIComponent(userKey)}/colorTheme.json`, {
+        method:'PUT',
+        body:JSON.stringify(clean)
+      });
+    }catch(e){}
+  }
 
-/* ---------- MODAL 🏆 PAPAN NILAI (HANA SCOREBOARD + FILTER JENIS SOAL + RIWAYAT) ---------- */
-let lbMode='board',lbLesson=1,lbKind='kotoba',lbQType='all';
-const qTypeOptionsForKind=k=>k==='kotoba'
- ?[['all','Semua'],['typing','⌨️ Mengetik'],['listen','🎧 Dengar']]
- :[['all','Semua'],['typing','⌨️ Mengetik'],['mcq','🔘 Pilihan Ganda'],['listen','🎧 Dengar']];
+  function hashPin(pin){
+    let h = 2166136261;
+    const str = 'hana_pin_v7:' + String(pin||'');
+    for(let i=0;i<str.length;i++){
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return 'fnv_' + (h >>> 0).toString(16);
+  }
 
-function qTypeFilterButtonsHTML(k){
- const opts=qTypeOptionsForKind(k);
- if(!opts.some(x=>x[0]===lbQType))lbQType='all';
- return opts.map(x=>'<button class="choice'+(lbQType===x[0]?' sel':'')+'" data-qtype="'+x[0]+'">'+x[1]+'</button>').join('');
-}
+  function showToast(msg){
+    let t = $('#toast');
+    if(!t){
+      t = document.createElement('div');
+      t.id = 'toast';
+      t.className = 'toast';
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(showToast._tm);
+    showToast._tm = setTimeout(()=>t.classList.remove('on'), 2600);
+  }
 
-function renderLbControls(){
- $('lbModes').innerHTML='<button class="'+(lbMode==='board'?'sel':'')+'" data-lbm="board">🏆 Papan Skor</button><button class="'+(lbMode==='mine'?'sel':'')+'" data-lbm="mine">📜 Riwayatku</button>';
- $('lbTabs').innerHTML=[1,2,3].map(n=>'<button class="choice'+(lbLesson===n?' sel':'')+'" data-lbl="'+n+'">Lesson '+n+'</button>').join('');
- $('lbKinds').innerHTML='<button class="choice'+(lbKind==='kotoba'?' sel':'')+'" data-lbk="kotoba">📚 Kotoba</button><button class="choice'+(lbKind==='materi'?' sel':'')+'" data-lbk="materi">📝 Materi</button>';
- $('lbQTypes').innerHTML=qTypeFilterButtonsHTML(lbKind);
-}
+  function celebrate(icon, title, desc, cb){
+    const ov = $('#celebOverlay');
+    if(!ov){ if(cb) cb(); return; }
+    $('#celebIcon').textContent = icon || '🌸';
+    $('#celebTitle').textContent = title || 'Berhasil!';
+    $('#celebDesc').textContent = desc || '';
+    ov.classList.add('open');
+    setTimeout(()=>{
+      ov.classList.remove('open');
+      if(cb) cb();
+    }, 1150);
+  }
 
-function bestEntryForQType(uKey,uNode,allLogs,qTypeKey){
- const prof=profileOf(uKey,uNode);
- const userLogs=allLogs.filter(lg=>lg.playerKey===uKey);
- if(qTypeKey==='all'){
-  const top=bestOf(uNode,userLogs);
-  if(!top)return null;
-  return Object.assign({},top,{key:uKey,name:prof.name,icon:prof.icon,plays:userLogs.length||uNode.plays||1});
- }
- const matched=userLogs.filter(lg=>detectQTypeKey(lg.qType,lg.mode)===qTypeKey);
- if(!matched.length)return null;
- let best=matched[0];
- matched.forEach(lg=>{if(cmp(lg,best)>0)best=lg});
- return Object.assign({},best,{key:uKey,name:prof.name,icon:prof.icon,qType:qTypeKey,plays:matched.length});
-}
+  async function fbFetch(path, opts={}){
+    const url = DB_URL + path + (path.includes('?') ? '&' : '?') + '_t=' + Date.now();
+    const res = await fetch(url, Object.assign({cache:'no-store'}, opts));
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
 
-async function openLb(l,k){
- lbMode='board';
- if(l)lbLesson=+l;if(k)lbKind=k;lbQType='all';
- syncSessionUI();
- renderLbControls();
- $('lbModal').classList.add('open');
- render()
-}
+  function saveSession(u){
+    if(u && u.key){
+      const payload = {
+        key: u.key,
+        name: u.name,
+        icon: u.icon || '🦊',
+        colorTheme: sanitizeTheme(u.colorTheme || (playersCache[u.key] && playersCache[u.key].colorTheme))
+      };
+      try{ localStorage.setItem(AUTH_KEY, JSON.stringify(payload)); }catch(e){}
+      if(window.HanaTheme && typeof window.HanaTheme.apply === 'function'){
+        window.HanaTheme.apply(payload.colorTheme, payload.key);
+      }
+    } else {
+      try{ localStorage.removeItem(AUTH_KEY); }catch(e){}
+    }
+  }
 
-async function render(){
- const box=$('lbList'),banterEl=$('lbBanter');
- box.innerHTML='<div class="lbempty">⏳ Memuat data…</div>';
- banterEl.innerHTML='';
- try{
-  playersCache=(await fb('players','GET'))||{};
-  const board='L'+lbLesson+'_'+lbKind;
-  const d=(await fb('scores/'+board,'GET'))||{};
-  const catLabel=lbKind==='kotoba'?'KOTOBA':'MATERI';
+  function loadSession(){
+    try{
+      const raw = localStorage.getItem(AUTH_KEY);
+      if(!raw) return null;
+      const d = JSON.parse(raw);
+      return (d && d.key && d.name) ? d : null;
+    }catch(e){ return null; }
+  }
 
-  const allLogs=[];
-  Object.keys(d).forEach(k=>{
-   const u=d[k]||{};
-   const prof=profileOf(k,u);
-   if(u.logs&&typeof u.logs==='object'){
-    Object.keys(u.logs).forEach(lid=>{
-     const lg=u.logs[lid];
-     if(!lg||typeof lg.pct!=='number')return;
-     allLogs.push(Object.assign({},lg,{
-      id:lid,
-      playerKey:lg.playerKey||k,
-      board:board,
-      lesson:lg.lesson||lbLesson,
-      kind:lg.kind||lbKind,
-      qType:detectQTypeKey(lg.qType,lg.mode),
-      name:prof.name,
-      icon:prof.icon
-     }));
+  function renderHeaderUser(){
+    const pill = $('#authUserPill');
+    const nameEl = $('#authUserName');
+    const avEl = $('#authUserAv');
+    if(pill && nameEl && avEl){
+      if(currentUser){
+        const p = playersCache[currentUser.key] || currentUser;
+        nameEl.textContent = p.name || currentUser.name;
+        avEl.textContent = p.icon || currentUser.icon || '🦊';
+        pill.classList.remove('hidden');
+      } else {
+        pill.classList.add('hidden');
+      }
+    }
+    const logoutBtn = $('#pLogout');
+    if(logoutBtn) logoutBtn.classList.toggle('hidden', !currentUser);
+  }
+
+  function buildIconGrid(containerId, selectedIcon, onPick){
+    const grid = $(containerId);
+    if(!grid) return;
+    grid.innerHTML = '';
+    AVATARS.forEach(item=>{
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ico-opt' + (item.e === selectedIcon ? ' sel' : '');
+      b.title = item.n;
+      b.innerHTML = `<span class="ico-em">${item.e}</span><span class="ico-nm">${esc(item.n)}</span>`;
+      b.onclick = ()=>{
+        grid.querySelectorAll('.ico-opt').forEach(x=>x.classList.remove('sel'));
+        b.classList.add('sel');
+        onPick(item.e);
+      };
+      grid.appendChild(b);
     });
-   }
-  });
-
-  if(lbMode==='board'){
-   const rows=[];
-   Object.keys(d).forEach(k=>{
-    const u=d[k];
-    if(!u)return;
-    const picked=bestEntryForQType(k,u,allLogs,lbQType);
-    if(picked)rows.push(picked);
-   });
-   rows.sort(cmp).reverse();
-   if(!rows.length){
-    banterEl.innerHTML='';
-    box.innerHTML='<div class="lbempty">Belum ada nilai pada <b>Lesson '+lbLesson+' · '+catLabel+'</b>'+(lbQType!=='all'?' ('+esc(qTypeLabel(lbQType))+')':'')+'.</div>';
-    return;
-   }
-   banterEl.innerHTML=buildBanterCard(rows,catLabel,lbQType,me&&me.key);
-   box.innerHTML=rows.map((r,i)=>{
-    const isMe=!!(me&&r.key===me.key);
-    const rank=i+1;
-    const detailLine=(r.topic||r.meta||'Latihan ujian')+(lbQType!=='all'?' · '+qTypeLabel(lbQType):'');
-    return '<div class="hist-card board-card'+(rank===1?' top1':'')+(isMe?' me':'')+'">'
-     +'<div class="hist-top">'
-     +'<div class="hist-user"><span class="lbrank-pill">'+(MED[i]||('#'+rank))+'</span><span class="hist-av">'+esc(r.icon||'🌸')+'</span><span class="hist-who">'+esc(r.name)+(isMe?' <span style="font-size:10.5px;color:var(--purple)">(Kamu)</span>':'')+'</span></div>'
-     +'<div class="hist-score pts">'+ptsOf(r)+' <em>poin</em><small>'+(r.n?ptsOf(r)+'/'+r.n+' · '+r.pct+'%':r.pct+'%')+'</small></div>'
-     +'</div>'
-     +'<div class="hist-box"><div class="hist-lesson">Lesson '+lbLesson+' · Ujian '+catLabel+'</div><div class="hist-detail">'+esc(detailLine)+'</div></div>'
-     +'<div class="hist-foot"><div class="hist-meta-left"><span>'+(r.at?esc(fmtDateTime(r.at)):'Rekor terbaik')+'</span></div><div class="hist-meta-right">'+(r.plays?'<span>'+r.plays+'x main</span>':'')+(typeof r.usedHint!=='undefined'?hintBadgeHTML(r.usedHint):'')+'</div></div>'
-     +'</div>';
-   }).join('');
-   return;
   }
 
-  banterEl.innerHTML='';
-  if(!me){
-   box.innerHTML='<div class="lbempty">Kamu belum login.<br><button class="sbtn pri" style="margin-top:8px" id="lbNeedLoginBtn">Login untuk melihat Riwayatku</button></div>';
-   const btn=$('lbNeedLoginBtn');
-   if(btn)btn.onclick=()=>{$('lbModal').classList.remove('open');openPlayer(false)};
-   return;
+  function buildThemeGrid(containerId, selectedTheme, onPick){
+    const grid = $(containerId);
+    if(!grid) return;
+    grid.innerHTML = '';
+    const active = sanitizeTheme(selectedTheme);
+    COLOR_THEMES.forEach(item=>{
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'theme-opt' + (item.id === active ? ' sel' : '');
+      b.innerHTML = `<span class="theme-swatches"><i style="background:${item.sw[0]}"></i><i style="background:${item.sw[1]}"></i></span><span class="theme-meta"><span class="theme-nm">${esc(item.label)}</span><span class="theme-sub">${esc(item.sub)}</span></span>`;
+      b.onclick = ()=>{
+        grid.querySelectorAll('.theme-opt').forEach(x=>x.classList.remove('sel'));
+        b.classList.add('sel');
+        onPick(item.id);
+      };
+      grid.appendChild(b);
+    });
   }
 
-  const mineLogs=allLogs.filter(lg=>lg.playerKey===me.key).sort((a,b)=>(b.at||0)-(a.at||0));
-  if(!mineLogs.length){
-   box.innerHTML='<div class="lbempty">Belum ada riwayat latihan pada <b>Lesson '+lbLesson+' · '+catLabel+'</b>.</div>';
-   return;
+  function openAuthModal(opts={}){
+    pendingUser = null;
+    regOpen = !!opts.openRegister;
+    $('#authStepPick').classList.remove('hidden');
+    $('#authStepPin').classList.add('hidden');
+    $('#regBox').classList.toggle('hidden', !regOpen);
+    $('#regErr').textContent = '';
+    $('#regName').value = '';
+    $('#regPin').value = '';
+    $('#regPin2').value = '';
+    pickedRegIcon = AVATARS[0].e;
+    buildIconGrid('#iconGrid', pickedRegIcon, e => pickedRegIcon = e);
+
+    const isSwitch = !!currentUser;
+    $('#authModeBadge').textContent = isSwitch ? '🔄 GANTI AKUN' : '🔐 HALAMAN LOGIN';
+    $('#authModeBadge').classList.toggle('switch', isSwitch);
+    $('#authPickTitle').textContent = isSwitch ? 'Ganti ke Akun Lain' : 'Pilih Akun Pemain';
+    $('#authPickDesc').textContent = isSwitch
+      ? 'Pilih akun terdaftar dan masukkan Hana PIN-nya untuk beralih sesi.'
+      : 'Tap akunmu di bawah untuk masuk dengan Hana PIN, atau buat akun baru.';
+
+    renderUserCards();
+    renderHeaderUser();
+    $('#playerModal').classList.add('open');
   }
-  const chronLogs=mineLogs.slice().sort((a,b)=>(a.at||0)-(b.at||0));
-  const attemptNoById={};
-  chronLogs.forEach((lg,idx)=>{attemptNoById[lg.id]=idx+1});
-  const totalAttempts=mineLogs.length;
-  const myProf=profileOf(me.key,me);
 
-  box.innerHTML=mineLogs.map(lg=>{
-   const items=normalizeLogItems(lg.items);
-   const wrongCount=items.length
-    ?items.filter(it=>!it.ok).length
-    :Math.max(0,(lg.n||0)-(lg.ok||0));
-   const attNum=attemptNoById[lg.id]||1;
-   const isRepeat=attNum>1;
-   const attBadge=isRepeat
-    ?'<span class="attempt-badge repeat">🔁 Percobaan ke-'+attNum+'</span>'
-    :'<span class="attempt-badge once">✨ Percobaan ke-1</span>';
-   const lessonLbl='Lesson '+(lg.lesson||lbLesson)+' · Ujian '+((lg.kind||lbKind)==='kotoba'?'Kotoba':'Materi');
-   const replayPayload=encodeURIComponent(JSON.stringify(lg));
-   const delPayload=encodeURIComponent(JSON.stringify({
-    board:lg.board||board,
-    logId:lg.id,
-    playerKey:me.key,
-    lessonLabel:lessonLbl,
-    topic:lg.topic||lg.mode||''
-   }));
-   return '<div class="hist-card">'
-    +'<div class="hist-top">'
-    +'<div class="hist-user"><span class="hist-av">'+esc(myProf.icon)+'</span><span class="hist-who">'+esc(myProf.name)+'</span></div>'
-    +'<div class="hist-score">'+lg.pct+'%<small>'+(typeof lg.ok==='number'&&typeof lg.n==='number'?lg.ok+'/'+lg.n+' benar':'')+'</small></div>'
-    +'</div>'
-    +'<div class="hist-box"><div class="hist-lesson">'+esc(lessonLbl)+'</div><div class="hist-detail">'+esc((lg.topic||'Latihan ujian')+(lg.mode?' · '+lg.mode:''))+'</div></div>'
-    +'<div class="hist-foot"><div class="hist-meta-left"><span>'+esc(fmtDateTime(lg.at))+'</span>'+attBadge+'</div><div class="hist-meta-right">'+hintBadgeHTML(lg.usedHint)+'</div></div>'
-    +'<div class="hist-actions">'
-    +'<button type="button" class="hact-btn all" data-replay-all="'+replayPayload+'"><span class="hico">🔁</span><span>Ulangi Semua</span></button>'
-    +'<button type="button" class="hact-btn wrong'+(wrongCount===0?' soft-disabled':'')+'" data-replay-wrong="'+replayPayload+'"><span class="hico">🎯</span><span>Ulangi Salah ('+wrongCount+')</span></button>'
-    +'<button type="button" class="hact-btn del" data-del-log="'+delPayload+'" title="Hapus riwayat"><span class="hico">🗑️</span><span>Hapus</span></button>'
-    +'</div>'
-    +'</div>';
-  }).join('');
+  function closeAuthModal(){
+    $('#playerModal').classList.remove('open');
+    pendingUser = null;
+  }
 
-  box.querySelectorAll('[data-replay-all]').forEach(btn=>{
-   btn.onclick=()=>{
-    try{replayFromLog(JSON.parse(decodeURIComponent(btn.dataset.replayAll)),'all')}catch(_){}
-   };
-  });
-  box.querySelectorAll('[data-replay-wrong]').forEach(btn=>{
-   btn.onclick=()=>{
-    try{replayFromLog(JSON.parse(decodeURIComponent(btn.dataset.replayWrong)),'wrong')}catch(_){}
-   };
-  });
-  box.querySelectorAll('[data-del-log]').forEach(btn=>{
-   btn.onclick=()=>{
-    try{openDeleteLogModal(JSON.parse(decodeURIComponent(btn.dataset.delLog)))}catch(_){}
-   };
-  });
- }catch(e){
-  box.innerHTML='<div class="lbempty">Gagal memuat papan nilai. Cek koneksi internet.</div>';
- }
-}
+  function renderUserCards(){
+    const wrap = $('#pList');
+    if(!wrap) return;
+    wrap.innerHTML = '';
+    const list = Object.values(playersCache || {}).sort((a,b)=>(b.updatedAt||b.createdAt||0)-(a.updatedAt||a.createdAt||0));
+    if(!list.length){
+      wrap.innerHTML = '<div class="lbempty" style="grid-column:1/-1">Belum ada akun terdaftar. Klik <b>Buat Akun Pemain Baru</b> di bawah ya!</div>';
+      return;
+    }
+    list.forEach(p=>{
+      const isCur = currentUser && currentUser.key === p.key;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'ucard' + (isCur ? ' active' : '');
+      card.innerHTML = `<div class="uico">${esc(p.icon||'🦊')}</div><div class="uname">${esc(p.name)}</div><div class="utag">${isCur ? '● Sesi Aktif' : '🔒 Pakai PIN'}</div>`;
+      card.onclick = ()=>openPinStep(p);
+      wrap.appendChild(card);
+    });
+  }
 
-$('lbClose').onclick=()=>$('lbModal').classList.remove('open');
-$('lbRefresh').onclick=render;
-$('lbModes').onclick=e=>{const b=e.target.closest('[data-lbm]');if(!b)return;lbMode=b.dataset.lbm;renderLbControls();render()};
-$('lbTabs').onclick=e=>{const b=e.target.closest('[data-lbl]');if(!b)return;lbLesson=+b.dataset.lbl;renderLbControls();render()};
-$('lbKinds').onclick=e=>{const b=e.target.closest('[data-lbk]');if(!b)return;lbKind=b.dataset.lbk;lbQType='all';renderLbControls();render()};
-$('lbQTypes').onclick=e=>{const b=e.target.closest('[data-qtype]');if(!b)return;lbQType=b.dataset.qtype;renderLbControls();render()};
+  function updatePinDots(len){
+    $$('#pinDots .pdot').forEach((d,i)=>d.classList.toggle('fill', i < len));
+  }
 
-syncSessionUI();
-renderLiveBoard();
+  function openPinStep(p){
+    pendingUser = p;
+    $('#authStepPick').classList.add('hidden');
+    $('#authStepPin').classList.remove('hidden');
+    $('#pinTargetIcon').textContent = p.icon || '🦊';
+    $('#pinTargetName').textContent = p.name;
+    $('#pinTargetSub').textContent = 'Masukkan Hana PIN (4–6 digit) untuk membuka akun ini';
+    $('#pinVerifyErr').textContent = '';
+    const inp = $('#pinVerifyInput');
+    inp.value = '';
+    updatePinDots(0);
+    setTimeout(()=>inp.focus(), 60);
+  }
+
+  async function verifyPinAndLogin(){
+    if(!pendingUser) return;
+    const pin = String($('#pinVerifyInput').value||'').trim();
+    if(!/^\d{4,6}$/.test(pin)){
+      $('#pinVerifyErr').textContent = 'PIN harus berupa 4–6 digit angka.';
+      return;
+    }
+    let fresh = playersCache[pendingUser.key] || pendingUser;
+    try{
+      const remote = await fbFetch(`/players/${encodeURIComponent(pendingUser.key)}.json`);
+      if(remote && remote.key){
+        fresh = remote;
+        playersCache[remote.key] = remote;
+      }
+    }catch(e){}
+
+    if(!fresh.pinHash){
+      $('#pinVerifyErr').textContent = 'Akun lama belum punya PIN. Hubungi admin atau buat akun baru.';
+      return;
+    }
+    if(fresh.pinHash !== hashPin(pin)){
+      $('#pinVerifyErr').textContent = 'PIN salah! Coba periksa kembali.';
+      $('#pinVerifyInput').value = '';
+      updatePinDots(0);
+      return;
+    }
+
+    const savedTheme = sanitizeTheme(
+      fresh.colorTheme ||
+      (window.HanaTheme && window.HanaTheme.getForUser(fresh.key)) ||
+      'sakura'
+    );
+    if(!fresh.colorTheme){
+      fresh.colorTheme = savedTheme;
+      try{
+        await fbFetch(`/players/${encodeURIComponent(fresh.key)}/colorTheme.json`, {
+          method:'PUT',
+          body:JSON.stringify(savedTheme)
+        });
+      }catch(e){}
+    }
+
+    currentUser = {
+      key: fresh.key,
+      name: fresh.name,
+      icon: fresh.icon || '🦊',
+      colorTheme: savedTheme
+    };
+    saveSession(currentUser);
+    applyThemeForUser(currentUser);
+    renderHeaderUser();
+    closeAuthModal();
+    renderLiveBoard();
+    if($('#lbModal').classList.contains('open')) renderLb();
+    celebrate(currentUser.icon, 'Selamat Datang, ' + currentUser.name + '!', 'Sesi akun aktif dan siap mencatat skor ke Papan Nilai.');
+  }
+
+  async function registerNewAccount(){
+    const name = String($('#regName').value||'').trim();
+    const pin = String($('#regPin').value||'').trim();
+    const pin2 = String($('#regPin2').value||'').trim();
+    const key = nameKey(name);
+
+    if(!name || !key){
+      $('#regErr').textContent = 'Nama pemain wajib diisi (huruf/angka).';
+      return;
+    }
+    if(!/^\d{4,6}$/.test(pin)){
+      $('#regErr').textContent = 'Buat PIN berupa 4–6 digit angka.';
+      return;
+    }
+    if(pin !== pin2){
+      $('#regErr').textContent = 'Konfirmasi PIN tidak sama.';
+      return;
+    }
+
+    let exists = !!playersCache[key];
+    try{
+      const check = await fbFetch(`/players/${encodeURIComponent(key)}.json`);
+      if(check && check.key) exists = true;
+    }catch(e){}
+
+    if(exists){
+      $('#regErr').textContent = 'Nama akun ini sudah terdaftar. Silakan pilih akunnya & masukkan PIN.';
+      return;
+    }
+
+    const chosenTheme = sanitizeTheme(
+      (window.HanaTheme && window.HanaTheme.getForUser(key)) ||
+      (window.HanaTheme && window.HanaTheme.getForUser(null)) ||
+      'sakura'
+    );
+    const now = Date.now();
+    const payload = {
+      key,
+      name,
+      icon: pickedRegIcon || '🦊',
+      colorTheme: chosenTheme,
+      pinHash: hashPin(pin),
+      createdAt: now,
+      updatedAt: now
+    };
+
+    try{
+      await fbFetch(`/players/${encodeURIComponent(key)}.json`, {
+        method:'PUT',
+        body:JSON.stringify(payload)
+      });
+      playersCache[key] = payload;
+      currentUser = { key, name, icon: payload.icon, colorTheme: chosenTheme };
+      saveSession(currentUser);
+      applyThemeForUser(currentUser);
+      renderHeaderUser();
+      closeAuthModal();
+      renderLiveBoard();
+      if($('#lbModal').classList.contains('open')) renderLb();
+      celebrate(payload.icon, 'Akun Dibuat!', 'Halo ' + name + ', akun & PIN kamu sudah aktif.');
+    }catch(e){
+      $('#regErr').textContent = 'Gagal menyimpan akun ke server. Coba lagi.';
+    }
+  }
+
+  function logoutCurrentUser(){
+    const prevName = currentUser ? currentUser.name : '';
+    currentUser = null;
+    saveSession(null);
+    applyThemeForUser(null);
+    renderHeaderUser();
+    closeProfileModal();
+    renderLiveBoard();
+    if($('#lbModal').classList.contains('open')) renderLb();
+    showToast(prevName ? ('Keluar dari akun ' + prevName) : 'Sudah keluar dari akun');
+    openAuthModal({ openRegister:false });
+  }
+
+  function openProfileModal(){
+    if(!currentUser){
+      $('#profileNeedLogin').classList.remove('hidden');
+      $('#profileForm').classList.add('hidden');
+      $('#profileModal').classList.add('open');
+      return;
+    }
+    $('#profileNeedLogin').classList.add('hidden');
+    $('#profileForm').classList.remove('hidden');
+    const p = playersCache[currentUser.key] || currentUser;
+    pickedProfIcon = p.icon || currentUser.icon || '🦊';
+    pickedProfTheme = applyThemeForUser(Object.assign({}, currentUser, p));
+    $('#setSessionAv').textContent = pickedProfIcon;
+    $('#setSessionName').textContent = p.name || currentUser.name;
+    $('#profCurAvatar').textContent = pickedProfIcon;
+    $('#profCurName').textContent = p.name || currentUser.name;
+    $('#profNameInput').value = p.name || currentUser.name;
+    $('#profOldPin').value = '';
+    $('#profNewPin').value = '';
+    $('#profNewPin2').value = '';
+    $('#profErr').textContent = '';
+    buildIconGrid('#profIconGrid', pickedProfIcon, e => {
+      pickedProfIcon = e;
+      $('#profCurAvatar').textContent = e;
+      $('#setSessionAv').textContent = e;
+    });
+    buildThemeGrid('#profThemeGrid', pickedProfTheme, t => {
+      pickedProfTheme = sanitizeTheme(t);
+      syncThemeToFirebase(currentUser.key, pickedProfTheme);
+    });
+    $('#profileModal').classList.add('open');
+  }
+
+  function closeProfileModal(){
+    $('#profileModal').classList.remove('open');
+  }
+
+  async function saveProfileChanges(){
+    if(!currentUser) return;
+    const key = currentUser.key;
+    let fresh = playersCache[key] || currentUser;
+    try{
+      const remote = await fbFetch(`/players/${encodeURIComponent(key)}.json`);
+      if(remote && remote.key) fresh = remote;
+    }catch(e){}
+
+    const newName = String($('#profNameInput').value||'').trim();
+    const oldPin = String($('#profOldPin').value||'').trim();
+    const newPin = String($('#profNewPin').value||'').trim();
+    const newPin2 = String($('#profNewPin2').value||'').trim();
+    const newTheme = sanitizeTheme(pickedProfTheme);
+
+    if(!newName){
+      $('#profErr').textContent = 'Nama pemain tidak boleh kosong.';
+      return;
+    }
+
+    let nextPinHash = fresh.pinHash;
+    if(newPin || newPin2){
+      if(!/^\d{4,6}$/.test(oldPin) || hashPin(oldPin) !== fresh.pinHash){
+        $('#profErr').textContent = 'Masukkan PIN saat ini dengan benar untuk mengganti PIN.';
+        return;
+      }
+      if(!/^\d{4,6}$/.test(newPin)){
+        $('#profErr').textContent = 'PIN baru harus 4–6 digit angka.';
+        return;
+      }
+      if(newPin !== newPin2){
+        $('#profErr').textContent = 'Konfirmasi PIN baru tidak cocok.';
+        return;
+      }
+      nextPinHash = hashPin(newPin);
+    }
+
+    const updated = Object.assign({}, fresh, {
+      key,
+      name: newName,
+      icon: pickedProfIcon || '🦊',
+      colorTheme: newTheme,
+      pinHash: nextPinHash,
+      updatedAt: Date.now()
+    });
+
+    try{
+      await fbFetch(`/players/${encodeURIComponent(key)}.json`, {
+        method:'PUT',
+        body:JSON.stringify(updated)
+      });
+      playersCache[key] = updated;
+      currentUser = {
+        key,
+        name: updated.name,
+        icon: updated.icon,
+        colorTheme: newTheme
+      };
+      saveSession(currentUser);
+      applyThemeForUser(currentUser);
+      renderHeaderUser();
+      closeProfileModal();
+      renderLiveBoard();
+      if($('#lbModal').classList.contains('open')) renderLb();
+      celebrate(updated.icon, 'Pengaturan Tersimpan!', 'Profil & tema warna akunmu sudah diperbarui.');
+    }catch(e){
+      $('#profErr').textContent = 'Gagal menyimpan perubahan. Coba lagi.';
+    }
+  }
+
+  function formatTime(ts){
+    if(!ts) return '';
+    try{
+      const d = new Date(ts);
+      const tgl = d.toLocaleDateString('id-ID', { day:'2-digit', month:'short', year:'numeric' });
+      const jam = d.toLocaleTimeString('id-ID', { hour:'2-digit', minute:'2-digit' });
+      return `${tgl} · ${jam}`;
+    }catch(e){ return ''; }
+  }
+
+  function qTypeLabel(item){
+    const raw = String(item.qType || item.type || '').toLowerCase();
+    const isListen = !!item.listen || raw.includes('listen') || raw.includes('dengar');
+    const isMcq = raw === 'mcq' || raw.includes('pilihan') || raw.includes('ganda');
+    if(isListen && isMcq) return { key:'listen', label:'🎧 Dengar · PG' };
+    if(isListen) return { key:'listen', label:'🎧 Dengar' };
+    if(isMcq) return { key:'mcq', label:'🔘 Pilihan Ganda' };
+    return { key:'typing', label:'⌨️ Mengetik' };
+  }
+
+  function hintBadgeHtml(item){
+    const noHint = (item.hintMode === 'off') || (item.useHint === false);
+    return noHint
+      ? '<span class="hint-tag off">🔥 Tanpa Petunjuk</span>'
+      : '<span class="hint-tag on">💡 Pakai Petunjuk</span>';
+  }
+
+  function getAllEntries(){
+    const out = [];
+    Object.entries(scoresCache || {}).forEach(([uKey, userBuckets])=>{
+      if(!userBuckets || typeof userBuckets !== 'object') return;
+      const p = playersCache[uKey] || {};
+      Object.entries(userBuckets).forEach(([slotKey, bucket])=>{
+        if(!bucket || typeof bucket !== 'object') return;
+        Object.entries(bucket).forEach(([itemKey, item])=>{
+          if(!item || typeof item !== 'object') return;
+          const total = Number(item.total || 0);
+          const correct = Number(item.correct || 0);
+          const pct = item.pct != null ? Number(item.pct) : (total ? Math.round((correct/total)*100) : 0);
+          const lessonNum = Number(item.lesson || String(slotKey).match(/l(\d+)/i)?.[1] || 0);
+          const kind = item.kind || (String(slotKey).includes('materi') ? 'materi' : 'kotoba');
+          out.push(Object.assign({}, item, {
+            _uKey: uKey,
+            _slotKey: slotKey,
+            _itemKey: itemKey,
+            _path: `/scores/${encodeURIComponent(uKey)}/${encodeURIComponent(slotKey)}/${encodeURIComponent(itemKey)}.json`,
+            userName: item.userName || p.name || uKey,
+            userIcon: item.userIcon || p.icon || '🦊',
+            lesson: lessonNum,
+            kind,
+            correct,
+            total,
+            pct,
+            ts: Number(item.ts || item.updatedAt || 0)
+          }));
+        });
+      });
+    });
+    return out;
+  }
+
+  function compareEntries(a, b){
+    if(b.correct !== a.correct) return b.correct - a.correct;
+    if(b.pct !== a.pct) return b.pct - a.pct;
+    const aNoHint = (a.hintMode === 'off' || a.useHint === false) ? 1 : 0;
+    const bNoHint = (b.hintMode === 'off' || b.useHint === false) ? 1 : 0;
+    if(bNoHint !== aNoHint) return bNoHint - aNoHint;
+    return (b.ts || 0) - (a.ts || 0);
+  }
+
+  function getBestPerUser(entries){
+    const map = new Map();
+    entries.forEach(e=>{
+      const prev = map.get(e._uKey);
+      if(!prev || compareEntries(e, prev) < 0){
+        map.set(e._uKey, e);
+      }
+    });
+    return [...map.values()].sort(compareEntries);
+  }
+
+  function getOverallStandings(allEntries){
+    const byUser = new Map();
+    allEntries.forEach(e=>{
+      if(!byUser.has(e._uKey)){
+        const p = playersCache[e._uKey] || {};
+        byUser.set(e._uKey, {
+          _uKey: e._uKey,
+          userName: p.name || e.userName || e._uKey,
+          userIcon: p.icon || e.userIcon || '🦊',
+          bestBySlot: new Map(),
+          sessionsCount: 0,
+          noHintCount: 0,
+          lastTs: 0
+        });
+      }
+      const u = byUser.get(e._uKey);
+      u.sessionsCount += 1;
+      if(e.hintMode === 'off' || e.useHint === false) u.noHintCount += 1;
+      if((e.ts || 0) > u.lastTs) u.lastTs = e.ts || 0;
+      const slotId = `${e.lesson}_${e.kind}`;
+      const prevSlot = u.bestBySlot.get(slotId);
+      if(!prevSlot || compareEntries(e, prevSlot) < 0){
+        u.bestBySlot.set(slotId, e);
+      }
+    });
+
+    const rows = [];
+    byUser.forEach(u=>{
+      let totalPts = 0;
+      let sumCorrect = 0;
+      let sumTotal = 0;
+      u.bestBySlot.forEach(s=>{
+        totalPts += Number(s.correct || 0);
+        sumCorrect += Number(s.correct || 0);
+        sumTotal += Number(s.total || 0);
+      });
+      const avgPct = sumTotal ? Math.round((sumCorrect / sumTotal) * 100) : 0;
+      rows.push({
+        _uKey: u._uKey,
+        userName: u.userName,
+        userIcon: u.userIcon,
+        totalPts,
+        slotsCleared: u.bestBySlot.size,
+        sessionsCount: u.sessionsCount,
+        noHintCount: u.noHintCount,
+        avgPct,
+        lastTs: u.lastTs
+      });
+    });
+
+    rows.sort((a,b)=>{
+      if(b.totalPts !== a.totalPts) return b.totalPts - a.totalPts;
+      if(b.avgPct !== a.avgPct) return b.avgPct - a.avgPct;
+      if(b.noHintCount !== a.noHintCount) return b.noHintCount - a.noHintCount;
+      return (b.lastTs || 0) - (a.lastTs || 0);
+    });
+    return rows;
+  }
+
+  function renderLiveBoard(){
+    const grid = $('#liveGrid');
+    const leader = $('#liveLeader');
+    const badge = $('#liveBadge');
+    if(!grid || !leader) return;
+
+    const all = getAllEntries();
+    if(!all.length){
+      if(badge) badge.textContent = 'SIAP';
+      leader.innerHTML = 'Belum ada catatan skor di papan. Yuk selesaikan satu sesi ujian untuk mulai mengisi klasemen!';
+      grid.innerHTML = '';
+      return;
+    }
+
+    if(badge) badge.textContent = 'LIVE';
+    const standings = getOverallStandings(all);
+    const top1 = standings[0];
+    const second = standings[1];
+
+    let summaryHtml = `👑 Pemuncak klasemen saat ini: <b>${esc(top1.userIcon)} ${esc(top1.userName)}</b> dengan <b>${top1.totalPts} poin</b> (${top1.slotsCleared} kategori · akurasi ${top1.avgPct}%).`;
+    if(second){
+      const gap = Math.max(0, top1.totalPts - second.totalPts);
+      summaryHtml += gap === 0
+        ? ` Posisi #2 <span class="rival-hi">${esc(second.userName)}</span> menempel ketat dengan poin sama!`
+        : ` <span class="rival-hi">${esc(second.userName)}</span> di posisi #2 terpaut <b>${gap} poin</b>.`;
+    }
+
+    if(currentUser){
+      const myIdx = standings.findIndex(r=>r._uKey === currentUser.key);
+      if(myIdx === 0){
+        summaryHtml += ` Kamu sedang memimpin di <b>#1</b> — pertahankan! 🔥`;
+      } else if(myIdx > 0){
+        const me = standings[myIdx];
+        const ahead = standings[myIdx - 1];
+        const need = Math.max(1, ahead.totalPts - me.totalPts + 1);
+        summaryHtml += ` Posisi kamu <b>#${myIdx + 1}</b> (${me.totalPts} poin) — butuh <b>+${need} poin</b> lagi untuk menyalip <b>${esc(ahead.userName)}</b>!`;
+      } else {
+        summaryHtml += ` Kamu belum punya poin tercatat — ayo mulai ujian pertamamu!`;
+      }
+    }
+    leader.innerHTML = summaryHtml;
+
+    const medals = ['🥇','🥈','🥉','4️⃣'];
+    grid.innerHTML = standings.slice(0, 4).map((r, idx)=>{
+      const isMe = currentUser && currentUser.key === r._uKey;
+      const cls = ['live-card', idx===0?'top1':'', isMe?'me-card':''].filter(Boolean).join(' ');
+      return `<div class="${cls}">
+        <div class="live-left">
+          <div class="live-rank">${medals[idx] || ('#'+(idx+1))}</div>
+          <div class="live-ico">${esc(r.userIcon)}</div>
+          <div class="live-info">
+            <div class="lname">${esc(r.userName)}${isMe ? ' <span class="pill">Kamu</span>' : ''}</div>
+            <div class="lmeta">${r.slotsCleared} kategori · Akurasi ${r.avgPct}% · ${r.sessionsCount}x main</div>
+          </div>
+        </div>
+        <div class="lpts">${r.totalPts}<small>POIN</small></div>
+      </div>`;
+    }).join('');
+  }
+
+  function buildBanterHtml(list, mode){
+    if(!list || list.length < 2 || mode !== 'board') return '';
+    const first = list[0];
+    const second = list[1];
+    const gap = Math.max(0, Number(first.correct || 0) - Number(second.correct || 0));
+    const quote = gap === 0
+      ? `Sengit! ${first.userName} dan ${second.userName} sama-sama mengoleksi ${first.correct} poin (${first.pct}%). Satu soal saja bisa mengubah tahta!`
+      : `${first.userName} memimpin di puncak dengan selisih ${gap} poin dari ${second.userName}. Siapa yang bakal menyalip di sesi berikutnya?`;
+    return `<div class="banter-card">
+      <div class="banter-head"><span>⚔️ SOROTAN PERSAINGAN</span><span>${list.length} PEMAIN</span></div>
+      <div class="banter-who">${esc(first.userIcon)} ${esc(first.userName)} vs ${esc(second.userIcon)} ${esc(second.userName)}</div>
+      <p class="banter-quote">${esc(quote)}</p>
+    </div>`;
+  }
+
+  function openLb(initialMode){
+    if(initialMode === 'history' || initialMode === 'board') lbMode = initialMode;
+    $('#lbModal').classList.add('open');
+    renderLb();
+  }
+
+  function closeLb(){
+    $('#lbModal').classList.remove('open');
+  }
+
+  function startPracticeFromRecord(item, onlyWrong){
+    const lessonNum = Number(item.lesson || 1);
+    const lessonObj = (window.LESSONS || []).find(L=>L.n === lessonNum && L.active);
+    if(!lessonObj || typeof lessonObj.getData !== 'function'){
+      showToast('Materi lesson ini belum aktif.');
+      return;
+    }
+    const d = lessonObj.getData();
+    const kind = item.kind === 'materi' ? 'materi' : 'kotoba';
+    const pool = kind === 'materi' ? (d.materi || []) : (d.kotoba || []);
+    if(!pool.length){
+      showToast('Bank soal kosong.');
+      return;
+    }
+
+    const dir = (item.dir === 'jpid') ? 'jpid' : 'idjp';
+    const toJp = dir === 'idjp';
+    const qTypeInfo = qTypeLabel(item);
+    const useMcq = (kind === 'materi' && qTypeInfo.key === 'mcq');
+
+    let selectedRaw = [];
+    const savedDetails = Array.isArray(item.details) ? item.details : [];
+    if(onlyWrong && savedDetails.length){
+      const wrongPrompts = new Set(savedDetails.filter(x=>!x.ok).map(x=>String(x.prompt||'').trim()));
+      selectedRaw = pool.filter(raw=>{
+        const pId = String(raw.id||'').trim();
+        const pJp = String(raw.jp||'').trim();
+        return wrongPrompts.has(pId) || wrongPrompts.has(pJp);
+      });
+      if(!selectedRaw.length){
+        showToast('Tidak ada soal salah di catatan ini!');
+        return;
+      }
+    } else {
+      const targetCount = Math.min(pool.length, Math.max(1, Number(item.total || 10)));
+      selectedRaw = pool.slice(0, targetCount);
+    }
+
+    if(!window.state) return;
+    window.state.lesson = lessonObj;
+    window.state.kind = kind;
+    window.state.dir = dir;
+    window.state.order = 'ordered';
+    window.state.type = useMcq ? 'mcq' : 'typing';
+    window.state.listen = (qTypeInfo.key === 'listen');
+    window.state.hintMode = (item.hintMode === 'off') ? 'off' : 'on';
+    window.state.count = selectedRaw.length;
+    window.state.returnTo = 'leaderboard';
+    window.state.sessionAttempt = Number(item.attempt || 1) + 1;
+    window.state.reviewSource = {
+      fromUser: item.userName,
+      onlyWrong: !!onlyWrong,
+      lesson: lessonNum,
+      kind
+    };
+
+    const buildOpts = (rawItem) => {
+      const correct = toJp ? rawItem.jp : rawItem.id;
+      const dist = pool.filter(x=>(toJp?x.jp:x.id)!==correct).slice(0,3).map(x=>toJp?x.jp:x.id);
+      return [correct, ...dist].sort(()=>Math.random()-0.5);
+    };
+
+    window.state.questions = selectedRaw.map((rawItem, idx)=>({
+      num: idx+1,
+      cat: rawItem.cat || (kind==='kotoba'?'Kotoba':'Materi'),
+      prompt: toJp ? rawItem.id : rawItem.jp,
+      hint: toJp ? rawItem.hintJp : rawItem.hintId,
+      answer: toJp ? rawItem.jp : rawItem.id,
+      acceptJp: rawItem.acceptJp || [rawItem.jp],
+      acceptId: rawItem.acceptId || [rawItem.id],
+      explain: rawItem.explain,
+      type: useMcq ? 'mcq' : 'typing',
+      options: useMcq ? buildOpts(rawItem) : null,
+      raw: rawItem
+    }));
+    window.state.answers = new Array(window.state.questions.length).fill(null);
+    window.state.index = 0;
+
+    closeLb();
+    $('#quizTitle').textContent = `${lessonObj.title} · ${kind==='kotoba'?'Kotoba':'Materi'} (${onlyWrong?'Ulang Salah':'Latihan Ulang'})`;
+    $('#quizMeta').textContent = `${dir==='idjp'?'ID → JP':'JP → ID'} · ${useMcq?'Pilihan Ganda':'Mengetik'}${window.state.listen?' · Dengar':''} · ${window.state.hintMode==='off'?'Tanpa Petunjuk':'Pakai Petunjuk'}`;
+    if(typeof window.renderQuestion === 'function') window.renderQuestion();
+    if(typeof window.show === 'function') window.show('quiz');
+  }
+
+  function askDeleteLog(item){
+    pendingDeleteItem = item;
+    $('#delLogTitle').textContent = 'Hapus papan riwayat?';
+    $('#delLogDesc').textContent = `Catatan ${item.lesson ? ('Lesson '+item.lesson) : ''} (${item.correct}/${item.total} poin) akan dihapus permanen dan klasemen akan diperbarui.`;
+    $('#delLogModal').classList.add('open');
+  }
+
+  async function confirmDeleteLog(){
+    if(!pendingDeleteItem || isDeletingLog) return;
+    isDeletingLog = true;
+    const target = pendingDeleteItem;
+    try{
+      await fbFetch(target._path, { method:'DELETE' });
+      if(scoresCache[target._uKey] && scoresCache[target._uKey][target._slotKey]){
+        delete scoresCache[target._uKey][target._slotKey][target._itemKey];
+        if(!Object.keys(scoresCache[target._uKey][target._slotKey]).length){
+          delete scoresCache[target._uKey][target._slotKey];
+        }
+        if(!Object.keys(scoresCache[target._uKey]).length){
+          delete scoresCache[target._uKey];
+        }
+      }
+      pendingDeleteItem = null;
+      $('#delLogModal').classList.remove('open');
+      renderLiveBoard();
+      renderLb();
+      showToast('Catatan riwayat berhasil dihapus');
+    }catch(e){
+      showToast('Gagal menghapus catatan');
+    }finally{
+      isDeletingLog = false;
+    }
+  }
+
+  function renderLb(){
+    const meBox = $('#lbMe');
+    if(meBox){
+      if(currentUser){
+        const p = playersCache[currentUser.key] || currentUser;
+        meBox.innerHTML = `<div class="lb-chip"><span class="lb-chip-ico">${esc(p.icon||'🦊')}</span><span class="lb-chip-body"><span class="lb-chip-lbl">AKUN AKTIF</span><span class="lb-chip-name">${esc(p.name)}</span><span class="lb-chip-dot"></span></span></div>`;
+      } else {
+        meBox.innerHTML = `<div class="lb-chip guest"><span class="lb-chip-ico">🌸</span><span class="lb-chip-body"><span class="lb-chip-lbl">MODE TAMU</span><span class="lb-chip-name">Belum login</span><span class="lb-chip-dot"></span></span></div>`;
+      }
+    }
+
+    const modesWrap = $('#lbModes');
+    modesWrap.innerHTML = `
+      <button type="button" class="${lbMode==='board'?'sel':''}" data-m="board">🏆 Papan Skor</button>
+      <button type="button" class="${lbMode==='history'?'sel':''}" data-m="history">🕒 Riwayat Main</button>
+    `;
+    modesWrap.querySelectorAll('button').forEach(b=>{
+      b.onclick = ()=>{ lbMode = b.dataset.m; renderLb(); };
+    });
+
+    const tabsWrap = $('#lbTabs');
+    const isOverall = (lbMode === 'board' && lbLesson === 'all');
+    const lessonTabs = [
+      {id:'all', lbl:'👑 Klasemen'},
+      {id:'1', lbl:'Lesson 1'},
+      {id:'2', lbl:'Lesson 2'},
+      {id:'3', lbl:'Lesson 3'}
+    ];
+    tabsWrap.innerHTML = lessonTabs.map(t=>`<button type="button" class="choice ${String(lbLesson)===t.id?'sel':''}" data-l="${t.id}">${t.lbl}</button>`).join('');
+    tabsWrap.querySelectorAll('button').forEach(b=>{
+      b.onclick = ()=>{ lbLesson = b.dataset.l; renderLb(); };
+    });
+
+    const kindsWrap = $('#lbKinds');
+    kindsWrap.classList.toggle('hidden', isOverall);
+    if(!isOverall){
+      const kindTabs = [
+        {id:'all', lbl:'Semua Jenis'},
+        {id:'kotoba', lbl:'📚 Kotoba'},
+        {id:'materi', lbl:'📝 Materi'}
+      ];
+      kindsWrap.innerHTML = kindTabs.map(k=>`<button type="button" class="choice ${lbKind===k.id?'sel':''}" data-k="${k.id}">${k.lbl}</button>`).join('');
+      kindsWrap.querySelectorAll('button').forEach(b=>{
+        b.onclick = ()=>{ lbKind = b.dataset.k; renderLb(); };
+      });
+    }
+
+    const qTypesWrap = $('#lbQTypes');
+    qTypesWrap.classList.toggle('hidden', isOverall);
+    if(!isOverall){
+      const qtTabs = [
+        {id:'all', lbl:'Semua Tipe'},
+        {id:'typing', lbl:'⌨️ Mengetik'},
+        {id:'mcq', lbl:'🔘 PG'},
+        {id:'listen', lbl:'🎧 Dengar'}
+      ];
+      qTypesWrap.innerHTML = qtTabs.map(q=>`<button type="button" class="choice ${lbQType===q.id?'sel':''}" data-q="${q.id}">${q.lbl}</button>`).join('');
+      qTypesWrap.querySelectorAll('button').forEach(b=>{
+        b.onclick = ()=>{ lbQType = b.dataset.q; renderLb(); };
+      });
+    }
+
+    const allEntries = getAllEntries();
+    const listEl = $('#lbList');
+    const banterEl = $('#lbBanter');
+
+    if(isOverall){
+      const standings = getOverallStandings(allEntries);
+      banterEl.innerHTML = '';
+      if(!standings.length){
+        listEl.innerHTML = '<div class="lbempty">Belum ada poin klasemen tercatat.</div>';
+        return;
+      }
+      const medals = ['🥇','🥈','🥉'];
+      listEl.innerHTML = standings.map((r, idx)=>{
+        const isMe = currentUser && currentUser.key === r._uKey;
+        return `<div class="hist-card board-card ${idx===0?'top1':''} ${isMe?'me':''}">
+          <div class="hist-top">
+            <div class="hist-user">
+              <span class="lbrank-pill">${medals[idx] || ('#'+(idx+1))}</span>
+              <div class="hist-av">${esc(r.userIcon)}</div>
+              <div class="hist-who">${esc(r.userName)}${isMe?' <span class="pill">Kamu</span>':''}</div>
+            </div>
+            <div class="hist-score pts">${r.totalPts}<em> pts</em><small>Akurasi ${r.avgPct}%</small></div>
+          </div>
+          <div class="hist-box">
+            <div class="hist-lesson">Akumulasi Poin Terbaik Semua Lesson</div>
+            <div class="hist-detail">${r.slotsCleared} kategori dikuasai · ${r.sessionsCount} sesi · ${r.noHintCount}x tanpa petunjuk</div>
+          </div>
+          <div class="hist-foot">
+            <div class="hist-meta-left">${r.lastTs ? ('Update: ' + esc(formatTime(r.lastTs))) : ''}</div>
+          </div>
+        </div>`;
+      }).join('');
+      return;
+    }
+
+    let filtered = allEntries.slice();
+    if(lbLesson !== 'all') filtered = filtered.filter(e=>String(e.lesson) === String(lbLesson));
+    if(lbKind !== 'all') filtered = filtered.filter(e=>e.kind === lbKind);
+    if(lbQType !== 'all') filtered = filtered.filter(e=>qTypeLabel(e).key === lbQType);
+
+    if(lbMode === 'history' && currentUser){
+      filtered = filtered.filter(e=>e._uKey === currentUser.key);
+    }
+
+    const displayList = (lbMode === 'board')
+      ? getBestPerUser(filtered)
+      : filtered.sort((a,b)=>(b.ts||0)-(a.ts||0));
+
+    banterEl.innerHTML = buildBanterHtml(displayList, lbMode);
+
+    if(!displayList.length){
+      listEl.innerHTML = '<div class="lbempty">Belum ada data nilai untuk filter ini.</div>';
+      return;
+    }
+
+    const medals = ['🥇','🥈','🥉'];
+    listEl.innerHTML = '';
+    displayList.forEach((item, idx)=>{
+      const isMe = currentUser && currentUser.key === item._uKey;
+      const qt = qTypeLabel(item);
+      const dirLbl = item.dir === 'jpid' ? 'JP → ID' : 'ID → JP';
+      const att = Number(item.attempt || 1);
+      const attBadge = att > 1
+        ? `<span class="attempt-badge repeat">🔁 Percobaan ke-${att}</span>`
+        : `<span class="attempt-badge once">✨ Percobaan ke-1</span>`;
+      const wrongCnt = Math.max(0, Number(item.total||0) - Number(item.correct||0));
+
+      const card = document.createElement('div');
+      card.className = `hist-card ${lbMode==='board'?'board-card':''} ${lbMode==='board'&&idx===0?'top1':''} ${isMe?'me':''}`;
+      card.innerHTML = `
+        <div class="hist-top">
+          <div class="hist-user">
+            ${lbMode==='board' ? `<span class="lbrank-pill">${medals[idx] || ('#'+(idx+1))}</span>` : ''}
+            <div class="hist-av">${esc(item.userIcon)}</div>
+            <div class="hist-who">${esc(item.userName)}${isMe?' <span class="pill">Kamu</span>':''}</div>
+          </div>
+          <div class="hist-score pts">${item.correct}<em>/${item.total}</em><small>${item.pct}%</small></div>
+        </div>
+        <div class="hist-box">
+          <div class="hist-lesson">Lesson ${item.lesson || '-'} · ${item.kind==='materi'?'Ujian Materi':'Ujian Kotoba'}</div>
+          <div class="hist-detail">${dirLbl} · ${esc(qt.label)} · ${item.order==='random'?'Acak':'Urut'}</div>
+        </div>
+        <div class="hist-foot">
+          <div class="hist-meta-left">${item.ts ? esc(formatTime(item.ts)) : ''}</div>
+          <div class="hist-meta-right">${hintBadgeHtml(item)} ${attBadge}</div>
+        </div>
+      `;
+
+      if(lbMode === 'history' && isMe){
+        const actBar = document.createElement('div');
+        actBar.className = 'hist-actions';
+
+        const btnAll = document.createElement('button');
+        btnAll.type = 'button';
+        btnAll.className = 'hact-btn all';
+        btnAll.innerHTML = `<span class="hico">🔁</span><span>Latihan Lagi</span>`;
+        btnAll.onclick = ()=>startPracticeFromRecord(item, false);
+
+        const btnWrong = document.createElement('button');
+        btnWrong.type = 'button';
+        btnWrong.className = 'hact-btn wrong' + (wrongCnt===0?' soft-disabled':'');
+        btnWrong.innerHTML = `<span class="hico">🎯</span><span>Ulang Salah (${wrongCnt})</span>`;
+        btnWrong.onclick = ()=>{
+          if(wrongCnt === 0){
+            showToast('Semua soal pada sesi ini sudah benar!');
+            return;
+          }
+          startPracticeFromRecord(item, true);
+        };
+
+        const btnDel = document.createElement('button');
+        btnDel.type = 'button';
+        btnDel.className = 'hact-btn del';
+        btnDel.innerHTML = `<span class="hico">🗑️</span><span>Hapus</span>`;
+        btnDel.onclick = ()=>askDeleteLog(item);
+
+        actBar.appendChild(btnAll);
+        actBar.appendChild(btnWrong);
+        actBar.appendChild(btnDel);
+        card.appendChild(actBar);
+      }
+
+      listEl.appendChild(card);
+    });
+  }
+
+  async function recordQuizResult(detail){
+    if(!currentUser || !detail) return;
+    const lessonNum = detail.lesson ? detail.lesson.n : 0;
+    const kind = detail.kind || 'kotoba';
+    const qTypeVal = detail.listen ? 'listen' : (detail.type || 'typing');
+    const slotKey = `l${lessonNum}_${kind}`;
+    const uKey = currentUser.key;
+
+    let existingBucket = {};
+    try{
+      const data = await fbFetch(`/scores/${encodeURIComponent(uKey)}/${encodeURIComponent(slotKey)}.json`);
+      if(data && typeof data === 'object') existingBucket = data;
+    }catch(e){
+      existingBucket = (scoresCache[uKey] && scoresCache[uKey][slotKey]) || {};
+    }
+
+    const prevCount = Object.keys(existingBucket).length;
+    const attemptNum = (window.state && window.state.sessionAttempt) ? Number(window.state.sessionAttempt) : (prevCount + 1);
+    const detailsArr = (window.state && Array.isArray(window.state.questions))
+      ? window.state.questions.map((q, i)=>{
+          const ans = window.state.answers ? window.state.answers[i] : null;
+          const ok = typeof window.checkAnswer === 'function' ? window.checkAnswer(q, ans) : false;
+          return { prompt: q.prompt, ok };
+        })
+      : [];
+
+    const now = Date.now();
+    const entry = {
+      userKey: uKey,
+      userName: currentUser.name,
+      userIcon: currentUser.icon || '🦊',
+      lesson: lessonNum,
+      kind,
+      dir: detail.dir || 'idjp',
+      order: detail.order || 'ordered',
+      type: detail.type || 'typing',
+      qType: qTypeVal,
+      listen: !!detail.listen,
+      hintMode: detail.hintMode || 'on',
+      correct: Number(detail.correct || 0),
+      total: Number(detail.total || 0),
+      pct: Number(detail.pct || 0),
+      attempt: attemptNum,
+      details: detailsArr,
+      ts: now
+    };
+
+    const itemKey = `s_${now}_${Math.random().toString(36).slice(2,7)}`;
+    try{
+      await fbFetch(`/scores/${encodeURIComponent(uKey)}/${encodeURIComponent(slotKey)}/${encodeURIComponent(itemKey)}.json`, {
+        method:'PUT',
+        body:JSON.stringify(entry)
+      });
+      if(!scoresCache[uKey]) scoresCache[uKey] = {};
+      if(!scoresCache[uKey][slotKey]) scoresCache[uKey][slotKey] = {};
+      scoresCache[uKey][slotKey][itemKey] = entry;
+      renderLiveBoard();
+      showToast('Skor tersimpan ke 🏆 Papan Nilai!');
+    }catch(e){
+      showToast('Gagal menyimpan skor ke Papan Nilai');
+    }
+  }
+
+  async function refreshAllData(){
+    try{
+      const [pData, sData] = await Promise.all([
+        fbFetch('/players.json'),
+        fbFetch('/scores.json')
+      ]);
+      playersCache = (pData && typeof pData === 'object') ? pData : {};
+      scoresCache = (sData && typeof sData === 'object') ? sData : {};
+
+      if(currentUser && playersCache[currentUser.key]){
+        const p = playersCache[currentUser.key];
+        currentUser.name = p.name || currentUser.name;
+        currentUser.icon = p.icon || currentUser.icon;
+        if(p.colorTheme){
+          currentUser.colorTheme = sanitizeTheme(p.colorTheme);
+        } else if(currentUser.colorTheme){
+          p.colorTheme = sanitizeTheme(currentUser.colorTheme);
+          fbFetch(`/players/${encodeURIComponent(currentUser.key)}/colorTheme.json`, {
+            method:'PUT',
+            body:JSON.stringify(p.colorTheme)
+          }).catch(()=>{});
+        }
+        saveSession(currentUser);
+      }
+
+      applyThemeForUser(currentUser);
+      renderHeaderUser();
+      renderLiveBoard();
+      if($('#lbModal').classList.contains('open')) renderLb();
+      if($('#playerModal').classList.contains('open') && !$('#authStepPick').classList.contains('hidden')) renderUserCards();
+    }catch(e){
+      renderLiveBoard();
+    }
+  }
+
+  function bindEvents(){
+    $('#authClose') && ($('#authClose').onclick = closeAuthModal);
+    $('#pLogout') && ($('#pLogout').onclick = logoutCurrentUser);
+    $('#setLogoutBtn') && ($('#setLogoutBtn').onclick = logoutCurrentUser);
+    $('#toggleRegBtn') && ($('#toggleRegBtn').onclick = ()=>{
+      regOpen = !regOpen;
+      $('#regBox').classList.toggle('hidden', !regOpen);
+    });
+    $('#regSubmit') && ($('#regSubmit').onclick = registerNewAccount);
+    $('#pinBackBtn') && ($('#pinBackBtn').onclick = ()=>{
+      pendingUser = null;
+      $('#authStepPin').classList.add('hidden');
+      $('#authStepPick').classList.remove('hidden');
+    });
+    $('#pinVerifyBtn') && ($('#pinVerifyBtn').onclick = verifyPinAndLogin);
+    $('#pinVerifyInput') && ($('#pinVerifyInput').oninput = e=>{
+      const v = e.target.value.replace(/\D/g,'').slice(0,6);
+      e.target.value = v;
+      updatePinDots(v.length);
+    });
+    $('#pinVerifyInput') && ($('#pinVerifyInput').onkeydown = e=>{
+      if(e.key === 'Enter') verifyPinAndLogin();
+    });
+
+    $('#profileBtn') && ($('#profileBtn').onclick = openProfileModal);
+    $('#profileClose') && ($('#profileClose').onclick = closeProfileModal);
+    $('#profileGoLogin') && ($('#profileGoLogin').onclick = ()=>{
+      closeProfileModal();
+      openAuthModal({ openRegister:false });
+    });
+    $('#profSaveBtn') && ($('#profSaveBtn').onclick = saveProfileChanges);
+
+    $('#openLbBtn') && ($('#openLbBtn').onclick = ()=>openLb('board'));
+    $('#openLbHomeBtn') && ($('#openLbHomeBtn').onclick = ()=>openLb('board'));
+    $('#lbClose') && ($('#lbClose').onclick = closeLb);
+    $('#lbRefresh') && ($('#lbRefresh').onclick = async ()=>{
+      await refreshAllData();
+      showToast('Papan nilai diperbarui');
+    });
+
+    $('#cancelDelLog') && ($('#cancelDelLog').onclick = ()=>{
+      pendingDeleteItem = null;
+      $('#delLogModal').classList.remove('open');
+    });
+    $('#confirmDelLog') && ($('#confirmDelLog').onclick = confirmDeleteLog);
+
+    document.addEventListener('hanadrill:finish', e=>{
+      recordQuizResult(e.detail);
+    });
+
+    document.addEventListener('hanadrill:themechange', ()=>{
+      if(currentUser){
+        const activeCls = COLOR_THEMES.map(t=>'theme-'+t.id).find(c=>document.body.classList.contains(c));
+        const curTheme = activeCls ? activeCls.replace('theme-','') : 'sakura';
+        if(playersCache[currentUser.key]) playersCache[currentUser.key].colorTheme = curTheme;
+        currentUser.colorTheme = curTheme;
+        saveSession(currentUser);
+      }
+    });
+  }
+
+  async function init(){
+    currentUser = loadSession();
+    applyThemeForUser(currentUser);
+    renderHeaderUser();
+    bindEvents();
+    await refreshAllData();
+    setInterval(refreshAllData, 15000);
+  }
+
+  window.HanaBoard = {
+    open: openLb,
+    openAuth: openAuthModal,
+    openProfile: openProfileModal,
+    logout: logoutCurrentUser,
+    refresh: refreshAllData,
+    setTheme: syncThemeToFirebase
+  };
+
+  if(document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 })();
