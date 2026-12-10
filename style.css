@@ -437,7 +437,7 @@ body.night .ico-opt.sel .ico-nm{color:#ffc7e0}
 .celebrate-overlay{position:fixed;inset:0;z-index:10004;background:#160d228c;backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:20px}
 .celebrate-overlay.open{display:flex}
 .celebrate-box{width:min(100%,340px);padding:26px 22px;border-radius:32px;background:var(--s);color:var(--ink);border:2px solid var(--pink);box-shadow:0 24px 60px #0005;text-align:center;animation:celebPop .38s cubic-bezier(.2,1.45,.35,1) both}
-.celeb-badge{width:76px;height:76px;border-radius:26px;margin:0 auto 12px;background:linear-gradient(145deg,#ffd6e7,#e4dcff);display:grid;place-items:center;font-size:42px;animation:celebBounce .7s ease infinite alternate}
+.celebrate-badge{width:76px;height:76px;border-radius:26px;margin:0 auto 12px;background:linear-gradient(145deg,#ffd6e7,#e4dcff);display:grid;place-items:center;font-size:42px;animation:celebBounce .7s ease infinite alternate}
 .celebrate-box h3{margin:0 0 6px;font-size:22px;color:var(--pink2)}
 .celebrate-box p{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
 @keyframes celebPop{from{opacity:0;transform:scale(.65) translateY(18px)}to{opacity:1;transform:scale(1) translateY(0)}}
@@ -1304,3 +1304,344 @@ body.night #readerListView .rd-topic-card.rd-kotoba-hero-card .rd-tchip{
   color:#ffd982;
 }
 
+/* ========== BLOK 15: CUSTOM WARNA PER AKUN (LIGHT & NIGHT MODE) ========== */
+.theme-picker{
+  display:flex;
+  flex-direction:row;
+  flex-wrap:nowrap;
+  gap:8px;
+  overflow-x:auto;
+  overflow-y:hidden;
+  padding:4px 2px 10px;
+  margin:0 -2px 12px;
+  scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;
+  scroll-snap-type:x proximity;
+}
+.theme-picker::-webkit-scrollbar{display:none}
+.theme-opt{
+  flex:0 0 auto;
+  min-width:108px;
+  padding:9px 10px;
+  border-radius:18px;
+  background:var(--s2);
+  border:1.5px solid var(--line);
+  color:var(--ink);
+  display:flex;
+  align-items:center;
+  gap:8px;
+  text-align:left;
+  scroll-snap-align:start;
+  transition:transform .16s,border-color .16s,background .16s,box-shadow .16s;
+}
+.theme-opt:hover{transform:translateY(-2px);border-color:var(--pink)}
+.theme-opt.sel{
+  border-color:var(--pink2);
+  background:color-mix(in srgb,var(--pink) 15%,var(--s));
+  box-shadow:0 6px 14px color-mix(in srgb,var(--pink) 24%,transparent);
+}
+.theme-swatches{display:flex;align-items:center;flex:none}
+.theme-swatches i{
+  display:block;
+  width:15px;
+  height:15px;
+  border-radius:50%;
+  border:1.5px solid #ffffffcc;
+  box-shadow:0 1px 4px #0003;
+}
+.theme-swatches i+i{margin-left:-5px}
+.theme-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.theme-nm{font-size:11px;font-weight:900;line-height:1.15;white-space:nowrap}
+.theme-sub{font-size:9px;font-weight:700;color:var(--muted);line-height:1.1;white-space:nowrap}
+
+/* 1. WARM CREAM & TERRACOTTA */
+body.theme-terracotta:not(.night){
+  --bg:#fbf5ee;
+  --s:#fffcf8;
+  --s2:#f5ebe0;
+  --ink:#36251d;
+  --muted:#7d6255;
+  --line:#e7d4c3;
+  --pink:#c85a38;
+  --pink2:#ad4324;
+  --purple:#8f4f38;
+  --blue:#2c6b8e;
+  --good:#2b7e5f;
+  --bad:#b83e48;
+  --mint:#3f9c7b;
+  --lav:#a86446;
+  --grad:linear-gradient(100deg,#c85a38,#9e472a);
+  --shadow:0 12px 32px rgba(138,74,46,.11);
+}
+body.theme-terracotta.night,
+html.theme-terracotta.night body{
+  --bg:#1c1411;
+  --s:#291e1a;
+  --s2:#352722;
+  --ink:#f9eee6;
+  --muted:#c4a89a;
+  --line:#4a3730;
+  --pink:#e07a58;
+  --pink2:#eb8e6e;
+  --purple:#c98a6b;
+  --blue:#8ec3e0;
+  --good:#7ec9a9;
+  --bad:#f28d96;
+  --mint:#64b596;
+  --lav:#cf8d6d;
+  --grad:linear-gradient(100deg,#d86c48,#b05334);
+  --shadow:0 12px 32px rgba(0,0,0,.35);
+}
+body.theme-terracotta:not(.night) .hero{
+  background:linear-gradient(125deg,#f7e3d2,#faeede 52%,#edd6c3);
+  color:#36251d;
+}
+body.theme-terracotta.night .hero{
+  background:linear-gradient(125deg,#472920,#38231d 52%,#2c2426);
+  color:#f9eee6;
+}
+body.theme-terracotta:not(.night) .petal{
+  background:linear-gradient(135deg,#f3bfa8,#d46a48);
+}
+body.theme-terracotta:not(.night) .mark,
+body.theme-terracotta:not(.night) .about-av,
+body.theme-terracotta:not(.night) .celeb-badge{
+  background:linear-gradient(145deg,#f6d6c4,#e7b59b);
+}
+body.theme-terracotta:not(.night) .hana-fab{
+  background:linear-gradient(125deg,#fffcf8,#f7e4d4 65%,#f2d8c4);
+  color:#3d261c;
+}
+
+/* 2. COOL SLATE & COBALT */
+body.theme-cobalt:not(.night){
+  --bg:#eef3f8;
+  --s:#fafcfe;
+  --s2:#e3ebf4;
+  --ink:#1b2636;
+  --muted:#5a6c82;
+  --line:#cbd8e6;
+  --pink:#2563eb;
+  --pink2:#1d4ed8;
+  --purple:#2b4c7e;
+  --blue:#1e5aa8;
+  --good:#1f7a63;
+  --bad:#be3f54;
+  --mint:#2e937a;
+  --lav:#4a77b5;
+  --grad:linear-gradient(100deg,#2563eb,#1d4ed8);
+  --shadow:0 12px 32px rgba(29,78,216,.10);
+}
+body.theme-cobalt.night,
+html.theme-cobalt.night body{
+  --bg:#111722;
+  --s:#1a2333;
+  --s2:#232f44;
+  --ink:#ebf2fa;
+  --muted:#9fb2c9;
+  --line:#31425e;
+  --pink:#5b94ff;
+  --pink2:#7aa8ff;
+  --purple:#7ca2d6;
+  --blue:#8ec0ff;
+  --good:#6ec4a7;
+  --bad:#f08899;
+  --mint:#56b296;
+  --lav:#7ca2d6;
+  --grad:linear-gradient(100deg,#3b78eb,#2557c4);
+  --shadow:0 12px 32px rgba(0,0,0,.38);
+}
+body.theme-cobalt:not(.night) .hero{
+  background:linear-gradient(125deg,#dbeafe,#e5eefb 52%,#cfe0f5);
+  color:#1b2636;
+}
+body.theme-cobalt.night .hero{
+  background:linear-gradient(125deg,#1d355e,#1a2a47 52%,#17243b);
+  color:#ebf2fa;
+}
+body.theme-cobalt:not(.night) .petal{
+  background:linear-gradient(135deg,#b7d2ff,#5b94ff);
+}
+body.theme-cobalt:not(.night) .mark,
+body.theme-cobalt:not(.night) .about-av,
+body.theme-cobalt:not(.night) .celeb-badge{
+  background:linear-gradient(145deg,#cfe2ff,#b3cef7);
+}
+body.theme-cobalt:not(.night) .hana-fab{
+  background:linear-gradient(125deg,#fafcfe,#e2edf9 65%,#d3e3f6);
+  color:#1b2636;
+}
+
+/* 3. SAGE & CHARCOAL */
+body.theme-sage:not(.night){
+  --bg:#f2f6f2;
+  --s:#fbfdfb;
+  --s2:#e4ede4;
+  --ink:#222825;
+  --muted:#5d6b64;
+  --line:#c9d8ce;
+  --pink:#3f7d58;
+  --pink2:#2e6344;
+  --purple:#3a4a42;
+  --blue:#2c6a7a;
+  --good:#277a54;
+  --bad:#b84545;
+  --mint:#498f66;
+  --lav:#5c7a69;
+  --grad:linear-gradient(100deg,#3f7d58,#2b3832);
+  --shadow:0 12px 32px rgba(34,40,37,.10);
+}
+body.theme-sage.night,
+html.theme-sage.night body{
+  --bg:#141716;
+  --s:#1e2321;
+  --s2:#28302d;
+  --ink:#edf3ef;
+  --muted:#a3b3aa;
+  --line:#38433e;
+  --pink:#6db388;
+  --pink2:#86c79f;
+  --purple:#95b3a2;
+  --blue:#7ec0cf;
+  --good:#72c79d;
+  --bad:#ef8a8a;
+  --mint:#64b386;
+  --lav:#8aa897;
+  --grad:linear-gradient(100deg,#4d8f67,#35423c);
+  --shadow:0 12px 32px rgba(0,0,0,.38);
+}
+body.theme-sage:not(.night) .hero{
+  background:linear-gradient(125deg,#dcece1,#e8f1ea 52%,#d3e4d8);
+  color:#222825;
+}
+body.theme-sage.night .hero{
+  background:linear-gradient(125deg,#25382e,#1e2924 52%,#1a221f);
+  color:#edf3ef;
+}
+body.theme-sage:not(.night) .petal{
+  background:linear-gradient(135deg,#bfe0cb,#6db388);
+}
+body.theme-sage:not(.night) .mark,
+body.theme-sage:not(.night) .about-av,
+body.theme-sage:not(.night) .celeb-badge{
+  background:linear-gradient(145deg,#cde6d6,#b3d6c0);
+}
+body.theme-sage:not(.night) .hana-fab{
+  background:linear-gradient(125deg,#fbfdfb,#e3efe6 65%,#d4e5d8);
+  color:#222825;
+}
+
+/* 4. MONOKROM DENGAN AKSEN WARNA PADA TOMBOL, IKON & BADGE */
+body.theme-monochrome:not(.night){
+  --bg:#f4f4f5;
+  --s:#ffffff;
+  --s2:#e7e7ea;
+  --ink:#18181b;
+  --muted:#63636b;
+  --line:#d4d4d8;
+  --pink:#27272a;
+  --pink2:#18181b;
+  --purple:#3f3f46;
+  --blue:#2563eb;
+  --good:#1f7a5c;
+  --bad:#c23b52;
+  --mint:#2e8b6e;
+  --lav:#52525b;
+  --grad:linear-gradient(100deg,#27272a,#3f3f46);
+  --shadow:0 12px 32px rgba(24,24,27,.09);
+}
+body.theme-monochrome.night,
+html.theme-monochrome.night body{
+  --bg:#121214;
+  --s:#1c1c20;
+  --s2:#26262c;
+  --ink:#f4f4f6;
+  --muted:#a1a1aa;
+  --line:#34343c;
+  --pink:#d4d4d8;
+  --pink2:#e4e4e7;
+  --purple:#b4b4bc;
+  --blue:#7cb3ff;
+  --good:#6fd1ab;
+  --bad:#f2889a;
+  --mint:#5cc49d;
+  --lav:#a1a1aa;
+  --grad:linear-gradient(100deg,#3f3f46,#27272a);
+  --shadow:0 12px 32px rgba(0,0,0,.40);
+}
+body.theme-monochrome:not(.night) .hero{
+  background:linear-gradient(125deg,#e4e4e7,#f4f4f5 52%,#d4d4d8);
+  color:#18181b;
+}
+body.theme-monochrome.night .hero{
+  background:linear-gradient(125deg,#27272c,#1e1e24 52%,#17171b);
+  color:#f4f4f6;
+}
+body.theme-monochrome:not(.night) .petal{
+  background:linear-gradient(135deg,#d4d4d8,#9ca3af);
+}
+
+/* Pertahankan aksen warna khusus pada tombol utama, ikon, & badge di mode Monokrom */
+body.theme-monochrome .cta,
+body.theme-monochrome .primary,
+body.theme-monochrome .navbtn.next,
+body.theme-monochrome .pgo,
+body.theme-monochrome .about-close-btn,
+body.theme-monochrome .live-lb-btn,
+body.theme-monochrome .choice.sel,
+body.theme-monochrome .fbtn.on{
+  background:linear-gradient(100deg,#d95b8c,#7c69d6)!important;
+  color:#ffffff!important;
+  border-color:transparent!important;
+  box-shadow:0 8px 18px rgba(124,105,214,.28)!important;
+}
+body.theme-monochrome .mark,
+body.theme-monochrome .lico,
+body.theme-monochrome .exam .ico,
+body.theme-monochrome .live-ico,
+body.theme-monochrome .hist-av,
+body.theme-monochrome .ucard .uico,
+body.theme-monochrome .pin-avatar,
+body.theme-monochrome .about-av,
+body.theme-monochrome .celeb-badge{
+  background:linear-gradient(145deg,#ffe0ec,#e4dcff)!important;
+  color:#27272a!important;
+}
+body.theme-monochrome.night .mark,
+body.theme-monochrome.night .lico,
+body.theme-monochrome.night .exam .ico,
+body.theme-monochrome.night .live-ico,
+body.theme-monochrome.night .hist-av,
+body.theme-monochrome.night .ucard .uico,
+body.theme-monochrome.night .pin-avatar,
+body.theme-monochrome.night .about-av,
+body.theme-monochrome.night .celeb-badge{
+  background:linear-gradient(145deg,#473357,#322c52)!important;
+  color:#fff1f7!important;
+}
+body.theme-monochrome .pill,
+body.theme-monochrome .qtag,
+body.theme-monochrome .lnum,
+body.theme-monochrome .rnum,
+body.theme-monochrome .rstat,
+body.theme-monochrome .live-badge,
+body.theme-monochrome .hint-tag,
+body.theme-monochrome .attempt-badge{
+  border-color:rgba(217,91,140,.35)!important;
+}
+body.theme-monochrome .lnum,
+body.theme-monochrome .rnum,
+body.theme-monochrome .rstat{
+  background:linear-gradient(100deg,#d95b8c,#8c76dc)!important;
+  color:#ffffff!important;
+}
+body.theme-monochrome:not(.night) .pill,
+body.theme-monochrome:not(.night) .qtag{
+  background:#fce7f1!important;
+  color:#b8386e!important;
+}
+body.theme-monochrome.night .pill,
+body.theme-monochrome.night .qtag{
+  background:#3d2738!important;
+  color:#ffbdd8!important;
+}
