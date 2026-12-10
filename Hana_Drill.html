@@ -1,0 +1,228 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#fff7fb"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Hana Drill"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='32' fill='%23ffd6e7'/%3E%3Ctext x='64' y='84' font-size='68' text-anchor='middle'%3E%F0%9F%8C%B8%3C/text%3E%3C/svg%3E"><link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='32' fill='%23ffd6e7'/%3E%3Ctext x='64' y='84' font-size='68' text-anchor='middle'%3E%F0%9F%8C%B8%3C/text%3E%3C/svg%3E"><title>Hana Drill — Ujian Lesson</title>
+<link rel="stylesheet" href="style.css?v=7.14"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+</head><body><div class="app">
+<header class="top"><div class="brand"><div class="mark"><svg viewBox="-20 -20 40 40" aria-hidden="true"><g fill="#fff"><path d="M0-3C-6-9-5-17 0-16C5-17 6-9 0-3Z"/><path d="M0-3C-6-9-5-17 0-16C5-17 6-9 0-3Z" transform="rotate(72)"/><path d="M0-3C-6-9-5-17 0-16C5-17 6-9 0-3Z" transform="rotate(144)"/><path d="M0-3C-6-9-5-17 0-16C5-17 6-9 0-3Z" transform="rotate(216)"/><path d="M0-3C-6-9-5-17 0-16C5-17 6-9 0-3Z" transform="rotate(288)"/></g><circle r="2.8" fill="#f06aa0"/></svg></div><div class="brandtxt"><div class="bname">HANA <span>DRILL</span></div><small class="bsub"><i></i>UJIAN LESSON</small></div></div><div class="actions"><button class="iconbtn" id="installBtn" title="Install di HP">📲</button><button class="iconbtn" id="theme" title="Mode Siang/Malam">🌙</button><button class="iconbtn" id="homebtn" title="Beranda">🏠</button><button class="iconbtn" id="profileBtn" title="Pengaturan">⚙️</button></div></header>
+<section id="home" class="screen active"><div class="hero"><div><div class="eyebrow">🌸 Belajar · Latihan · Evaluasi</div><h1>HANA <span>DRILL</span></h1><p>Uji kemampuan bahasa Jepangmu dari seluruh materi dan kosakata Lesson 1–12. Pilih lesson, tentukan jenis ujian, lalu buktikan hasil belajarmu bersama Hana!</p><button class="cta" id="browse">Mulai Ujian　→</button><div class="hstats" id="hstats"></div></div><div class="art" id="mascot"><div class="bubble pop" id="bubble">がんばろう！</div><span class="fox" id="mascotAvatar">🦊</span><span class="pad">🎮</span></div><div class="petals">🌸 ✨ 🌸</div></div>
+
+<!-- LIVE LEADERBOARD -->
+<div class="live-board" id="liveBoard"><div class="live-top"><h3>👑 Klasemen Terkini</h3><button type="button" class="score-info-btn" data-score-info>ⓘ Cara hitung</button><div class="live-top-right"><span class="live-badge" id="liveBadge">LIVE</span><button type="button" class="live-lb-btn" id="openLbHomeBtn">🏆 Lihat Papan Nilai</button></div></div><div class="live-leader" id="liveLeader">Memuat klasemen…</div><div class="live-grid" id="liveGrid"></div></div>
+
+<!-- DIVIDER: GERBANG PETUALANGAN -->
+<div class="gate" aria-hidden="true"><span class="gate-line l"></span><div class="gate-pill"><span>⛩️</span><span>Gerbang Petualangan Menanti</span><span class="gate-arrow">↓</span></div><span class="gate-line r"></span><i class="gp p1"></i><i class="gp p2"></i><i class="gp p3"></i></div>
+
+<div class="head quest"><div><h2><span class="qe">🎏</span> Pilih <span class="gt">Petualanganmu</span></h2><p>Setiap lesson memiliki bank soal tersendiri.</p></div><div class="prog" style="--p:25"><div class="prog-ring"><span>🌸</span></div><div class="prog-txt"><b>3 / 12</b><small>AKTIF</small></div></div></div><div class="grid" id="lessonGrid"></div><div class="strip">🌱 <b>Perjalanan 12 Lesson:</b> Lesson 1–3 sudah memiliki bank soal. Lesson 4–12 disiapkan dalam sistem yang sama dan akan aktif setelah materi sumbernya ditambahkan. Skor, tanggal/jam, status petunjuk, dan materi latihanmu tersimpan otomatis ke 🏆 PAPAN NILAI.</div><div class="footer">HANA DRILL · がんばろう！🌸<br>Dev by Alfian Ilato</div></section>
+<section id="lesson" class="screen"><div class="backline"><button class="back" data-go="home">← Beranda</button><div><h1 class="stitle" id="lessonTitle">LESSON 1</h1><p class="sub" id="lessonFocus"></p></div></div><div class="banner"><div class="big" id="lessonEmoji">🌸</div><div><h2 id="bannerTitle">Lesson 1</h2><p id="bannerDesc"></p></div></div><div class="exams"><button class="exam" id="kotobaBtn"><div class="ico">📚</div><h3>Ujian Kotoba</h3><p>Uji seluruh daftar kosakata pada lesson ini. Ketik jawaban dalam bahasa Jepang atau Indonesia sesuai arah ujian.</p><div class="foot" id="kotobaCount"></div></button><button class="exam" id="materiBtn"><div class="ico">📝</div><h3>Ujian Materi</h3><p>Uji pola kalimat, ungkapan, partikel, dan penerapan materi berdasarkan contoh dari setiap materi lesson.</p><div class="foot" id="materiCount"></div></button></div><div class="setup hidden" id="setup"><h3 id="setupTitle">⚙️ Atur Sesi Ujian</h3><div class="field"><label>🔢 JUMLAH SOAL</label><div class="choices" id="counts"></div><div class="help" id="countHelp"></div></div><div class="field"><label>🧭 ARAH SOAL</label><div class="choices" id="dirs"><button class="choice sel" data-dir="idjp">🇮🇩 Indonesia → Jepang</button><button class="choice" data-dir="jpid">🇯🇵 Jepang → Indonesia</button></div><div class="help" id="dirHelp">Pilih arah terjemahan atau dikte soal.</div><div class="help hidden" id="listenHelp">Mode Dengar: 🇮🇩 → 🇯🇵 = ketik kata/kalimat Jepang yang kamu dengar (dikte). 🇯🇵 → 🇮🇩 = ketik artinya dalam bahasa Indonesia.</div></div><div class="field"><label>🔀 URUTAN SOAL</label><div class="choices" id="orders"><button class="choice sel" data-order="ordered">📖 Urut</button><button class="choice" data-order="random">🎲 Acak</button></div><div class="help" id="orderHelp">Urut mengikuti susunan materi dan kosakata sumber. Cocok untuk mengecek cakupan secara sistematis.</div></div><div class="field" id="typeField"><label>⌨️ TIPE SOAL</label><div class="choices" id="types"><button class="choice sel" data-type="typing">⌨️ Mengetik</button><button class="choice" data-type="mcq">🔘 Pilihan ganda</button><button class="choice" id="listenBtn" data-listen="1">🎧 Dengar</button></div><div class="help" id="typeHelp">Ujian Kotoba selalu mengetik. Pilihan ganda hanya tersedia pada Ujian Materi.</div></div><div class="field" id="hintField"><label>💡 PETUNJUK SOAL</label><div class="choices" id="hintModes"><button class="choice sel" data-hint="on">💡 Pakai Petunjuk</button><button class="choice" data-hint="off">🔥 Tanpa Petunjuk</button></div><div class="help" id="hintModeHelp">Petunjuk menampilkan panduan cara menjawab di tiap soal. Pilih Tanpa Petunjuk kalau kamu sudah percaya diri!</div></div><button class="primary" id="begin">🌸 Mulai Ujian</button></div></section>
+<section id="quiz" class="screen"><div class="backline"><button class="back exit-action" id="quit">✕ Keluar</button><div><h1 class="stitle" id="quizTitle">Ujian</h1><p class="sub" id="quizMeta"></p></div></div><div class="quizhead"><span id="progressText">SOAL 1 / 10</span><span id="answeredText">Terjawab: 0</span></div><div class="progress"><span id="progressFill"></span></div><div class="qcard"><div class="qtag" id="qTag"></div><div class="qprompt-box"><span class="qprompt-lbl" id="qPromptLbl">SOAL</span><h2 id="prompt"></h2></div><div class="qexplain-box" id="qExplainBox"><p class="qhint" id="hint"></p></div><div id="typing" class="type-wrap"><input class="answer" id="answer" autocomplete="off" autocapitalize="off" placeholder="Ketik jawabanmu di sini…"></div><div class="opts hidden" id="options"></div></div><div class="nav"><button class="navbtn" id="prev">← Back</button><button class="navbtn next" id="next">Next →</button></div><p class="help">💡 Jawaban dapat diperiksa pada evaluasi akhir. Gunakan tombol Back dan Next untuk berpindah soal.</p></section>
+<section id="result" class="screen"><div class="backline"><button class="back" id="resultHome">🏠 Kembali ke Beranda</button><div><h1 class="stitle">Hasil Evaluasi</h1><p class="sub" id="resultSub"></p></div></div><div class="resultbox"><div class="eyebrow">HANA SCOREBOARD · 花スコアボード</div><div class="score" id="score">0%</div><h2 id="resultTitle"></h2><p id="resultMessage"></p></div><div class="stats"><div class="stat"><strong id="correct">0</strong><small>Benar</small></div><div class="stat"><strong id="wrong">0</strong><small>Salah</small></div><div class="stat"><strong id="total">0</strong><small>Total soal</small></div></div><div class="head"><div><h2>🔎 Pembahasan Setiap Soal</h2><p>Bandingkan jawabanmu dengan kunci jawaban.</p></div></div><div id="reviews"></div><div class="footer">Terus berlatih, sedikit demi sedikit menjadi mahir. 🌸<br>Dev by Alfian Ilato</div></section>
+
+<!-- FLOATING KAWAII BUTTON KHUSUS BERANDA -->
+<button type="button" class="hana-fab" id="hanaFab" aria-label="Tentang Hana Drill">
+ <span class="hana-fab-ico">🌸</span>
+ <span class="hana-fab-txt"><b>Tentang Hana</b><small>Filosofi & cerita</small></span>
+</button>
+</div>
+
+<!-- MODAL TENTANG HANA DRILL -->
+<div class="modal-shade" id="aboutHanaModal" role="dialog" aria-modal="true" aria-labelledby="aboutHanaTitle">
+ <div class="modal-card">
+  <div class="auth-top">
+   <span class="auth-pill">🌸 TENTANG HANA DRILL</span>
+   <button class="auth-close" id="aboutHanaClose" title="Tutup">✕</button>
+  </div>
+  <div class="about-hero">
+   <div class="about-av">🌸</div>
+   <h3 id="aboutHanaTitle">HANA DRILL</h3>
+   <div class="jp-sub">花（はな）· 咲くように学ぶ</div>
+  </div>
+  <div class="about-sec">
+   <h4>🌷 Apa itu Hana?</h4>
+   <p><b>Hana</b> (花) dalam bahasa Jepang berarti <b>bunga</b> — simbol kelembutan, ketekunan, dan pertumbuhan yang mekar tepat pada waktunya. Hana menjadi teman latihan yang menemani proses belajarmu selangkah demi selangkah.</p>
+  </div>
+  <div class="about-sec">
+   <h4>🎯 Diciptakan untuk Apa?</h4>
+   <p>Hana Drill dibuat sebagai ruang latihan dan evaluasi mandiri bahasa Jepang berbasis <b>Lesson</b> (kosakata/kotoba, pola kalimat, kaiwa, hingga mode dengar) agar belajar terasa terstruktur, seru, dan terukur perkembangannya.</p>
+  </div>
+  <div class="about-sec">
+   <h4>✨ Filosofi Hana</h4>
+   <p>Belajar bahasa tidak harus dipaksakan dalam semalam. Seperti bunga yang tumbuh dari akar yang kuat dan siraman rutin, kemampuan bahasa Jepang tumbuh dari latihan konsisten setiap hari — sedikit demi sedikit sampai mekar.</p>
+  </div>
+  <div class="about-sec">
+   <h4>🛠️ Siapa Penciptanya?</h4>
+   <p>Hana Drill dikembangkan oleh <b>Alfian Ilato</b> sebagai proyek latihan interaktif untuk membantu pembelajar menguji pemahaman materi dan kosakata secara praktis.</p>
+  </div>
+  <button type="button" class="about-close-btn" id="aboutHanaOk">がんばろう！Siap Latihan 🌸</button>
+ </div>
+</div>
+
+<!-- MODAL KONFIRMASI HAPUS RIWAYAT (KUSTOM) -->
+<div class="modal-shade" id="delLogModal" role="dialog" aria-modal="true" aria-labelledby="delLogTitle">
+ <div class="modal-card">
+  <div class="modal-flower">🗑️</div>
+  <h3 id="delLogTitle">Hapus papan riwayat?</h3>
+  <p id="delLogDesc">Papan riwayat yang dipilih akan dihapus permanen dari akunmu dan rekor papan akan disesuaikan.</p>
+  <div class="modal-actions">
+   <button type="button" class="modal-stay" id="cancelDelLog">Batal</button>
+   <button type="button" class="modal-leave" id="confirmDelLog">Ya, Hapus</button>
+  </div>
+ </div>
+</div>
+
+<div class="modal-shade" id="exitModal" role="dialog" aria-modal="true" aria-labelledby="exitTitle"><div class="modal-card"><div class="modal-flower">🌸</div><h3 id="exitTitle">Yakin ingin keluar dari ujian?</h3><p id="exitMessage">Kamu belum menyelesaikan seluruh soal. Jika keluar sekarang, jawaban pada sesi ini akan dihapus dan kamu akan kembali ke halaman Lesson. Kamu bisa melanjutkan ujian kapan saja dengan memulai sesi baru.</p><div class="modal-actions"><button class="modal-stay" id="stayExam">Lanjutkan Ujian</button><button class="modal-leave" id="leaveExam">Keluar ke Lesson</button></div></div></div>
+
+<div class="modal-shade" id="unfillModal" role="dialog" aria-modal="true" aria-labelledby="unfillTitle"><div class="modal-card"><div class="modal-flower">📝</div><h3 id="unfillTitle">Masih ada soal kosong</h3><p id="unfillMessage"></p><div class="modal-actions"><button class="modal-stay" id="unfillFinish">Tetap Selesai</button><button class="modal-leave" id="unfillCheck">Cek Soal Kosong</button></div></div></div>
+
+<!-- ===== OVERLAY ANIMASI INTERAKTIF SUKSES ===== -->
+<div class="celebrate-overlay" id="celebOverlay">
+ <div class="celebrate-box">
+  <div class="celeb-badge" id="celebIcon">🌸</div>
+  <h3 id="celebTitle">Berhasil!</h3>
+  <p id="celebDesc">Selamat berlatih kembali.</p>
+ </div>
+</div>
+
+<!-- ===== MODAL AUTH: STEP 1 (PILIH AKUN / DAFTAR BARU) & STEP 2 (HALAMAN MASUKKAN PIN) ===== -->
+<div class="modal-shade" id="playerModal" role="dialog" aria-modal="true">
+ <div class="modal-card">
+  <div class="auth-top">
+   <span class="auth-pill" id="authModeBadge">🔐 HALAMAN LOGIN</span>
+   <button class="auth-close" id="authClose" title="Tutup">✕</button>
+  </div>
+
+  <!-- STEP 1: PILIH USER TERDAFTAR ATAU DAFTAR BARU -->
+  <div id="authStepPick">
+   <div class="auth-head">
+    <h3 id="authPickTitle">Pilih Akun Pemain</h3>
+    <p id="authPickDesc">Tap akunmu di bawah untuk masuk dengan Hana PIN, atau buat akun baru.</p>
+   </div>
+   <div class="user-cards" id="pList"></div>
+   <button type="button" class="reg-toggle" id="toggleRegBtn">✨ Buat Akun Pemain Baru</button>
+   <div class="reg-box hidden" id="regBox">
+    <div class="field-lbl-row"><label class="field-lbl">1. Pilih Ikon Karakter</label><span class="scroll-hint-badge">↔ Geser</span></div>
+    <div class="icon-grid" id="iconGrid"></div>
+    <label class="field-lbl" for="regName">2. Nama Pemain</label>
+    <input class="ainput" id="regName" maxlength="20" autocomplete="off" placeholder="Misal: Alfian / Sarna…">
+    <label class="field-lbl" for="regPin">3. Buat Hana PIN (4–6 digit)</label>
+    <input class="ainput" type="password" inputmode="numeric" maxlength="6" id="regPin" autocomplete="off" placeholder="Masukkan PIN baru…">
+    <input class="ainput" type="password" inputmode="numeric" maxlength="6" id="regPin2" autocomplete="off" placeholder="Ulangi PIN baru…">
+    <div class="pin-err" id="regErr"></div>
+    <button type="button" class="pgo" id="regSubmit">Simpan Akun & Masuk 🌸</button>
+   </div>
+   <button type="button" class="pskip hidden" id="pLogout">Keluar dari akun saat ini</button>
+  </div>
+
+  <!-- STEP 2: HALAMAN MASUKKAN PIN -->
+  <div id="authStepPin" class="pin-screen hidden">
+   <button type="button" class="pin-back" id="pinBackBtn">← Pilih akun lain</button>
+   <div class="pin-avatar" id="pinTargetIcon">🦊</div>
+   <div class="auth-head">
+    <h3 id="pinTargetName">Nama Pemain</h3>
+    <p id="pinTargetSub">Masukkan Hana PIN untuk membuka akun ini</p>
+   </div>
+   <div class="pin-dots" id="pinDots">
+    <span class="pdot"></span><span class="pdot"></span><span class="pdot"></span><span class="pdot"></span><span class="pdot"></span><span class="pdot"></span>
+   </div>
+   <input class="pin-real" type="password" inputmode="numeric" maxlength="6" id="pinVerifyInput" autocomplete="off" placeholder="••••">
+   <div class="pin-err" id="pinVerifyErr"></div>
+   <button type="button" class="pgo" id="pinVerifyBtn">Masuk Sekarang 🌸</button>
+  </div>
+ </div>
+</div>
+
+<!-- ===== MODAL PENGATURAN AKUN (SESI + KELUAR + NAMA, IKON & PIN) ===== -->
+<div class="modal-shade" id="profileModal" role="dialog" aria-modal="true">
+ <div class="modal-card">
+  <div class="auth-top">
+   <span class="auth-pill">⚙️ PENGATURAN</span>
+   <button class="auth-close" id="profileClose" title="Tutup">✕</button>
+  </div>
+  <div id="profileNeedLogin" class="hidden" style="text-align:center;padding:12px 0">
+   <div style="font-size:42px;margin-bottom:8px">🔐</div>
+   <h3 style="margin:0 0 6px">Belum Login</h3>
+   <p style="font-size:12.5px;color:var(--muted);margin:0 0 14px">Login terlebih dahulu untuk melihat sesi, mengubah nama, ikon, atau PIN akunmu.</p>
+   <button type="button" class="pgo" id="profileGoLogin">Login Sekarang</button>
+  </div>
+  <div id="profileForm">
+   <div class="set-session-card">
+    <div class="set-session-left">
+     <div class="set-session-av" id="setSessionAv">🦊</div>
+     <div class="set-session-info">
+      <div class="set-session-name" id="setSessionName">Pemain</div>
+      <div class="set-session-st"><span class="set-sdot"></span><span>Sesi aktif · Terkunci PIN</span></div>
+     </div>
+    </div>
+    <button type="button" class="sbtn out" id="setLogoutBtn">🚪 Keluar</button>
+   </div>
+   <div class="auth-head">
+    <div class="pin-avatar" id="profCurAvatar">🦊</div>
+    <h3 id="profCurName">Nama Pemain</h3>
+    <p>Ubah nama, ikon karakter, atau PIN keamanan akunmu</p>
+   </div>
+   <div class="field-lbl-row"><label class="field-lbl">Ikon Karakter</label><span class="scroll-hint-badge">↔ Geser</span></div>
+   <div class="icon-grid" id="profIconGrid"></div>
+   <label class="field-lbl" for="profNameInput">Nama Baru</label>
+   <input class="ainput" id="profNameInput" maxlength="20" autocomplete="off" placeholder="Nama pemain…">
+   <label class="field-lbl" for="profOldPin">PIN Saat Ini (wajib untuk ubah PIN)</label>
+   <input class="ainput" type="password" inputmode="numeric" maxlength="6" id="profOldPin" autocomplete="off" placeholder="Masukkan PIN lama…">
+   <label class="field-lbl" for="profNewPin">PIN Baru (opsional, kosongkan jika tidak diubah)</label>
+   <input class="ainput" type="password" inputmode="numeric" maxlength="6" id="profNewPin" autocomplete="off" placeholder="PIN baru (4–6 digit)…">
+   <input class="ainput" type="password" inputmode="numeric" maxlength="6" id="profNewPin2" autocomplete="off" placeholder="Ulangi PIN baru…">
+   <div class="pin-err" id="profErr"></div>
+   <button type="button" class="pgo" id="profSaveBtn">Simpan Perubahan Pengaturan ✨</button>
+  </div>
+ </div>
+</div>
+
+<!-- ===== MODAL 🏆 PAPAN NILAI (HANA SCOREBOARD) ===== -->
+<div class="modal-shade" id="lbModal" role="dialog" aria-modal="true">
+ <div class="modal-card">
+  <div class="lb-banner">
+   <div class="lbhead">
+    <div>
+     <h3>🏆 PAPAN NILAI</h3>
+     <div class="lb-sub">HANA SCOREBOARD · 花スコアボード</div><button type="button" class="score-info-btn" data-score-info>ⓘ Cara hitung</button>
+    </div>
+    <button class="lbx" id="lbClose" title="Tutup">✕</button>
+   </div>
+   <div class="lbme" id="lbMe"></div>
+  </div>
+  <div class="lbseg" id="lbModes"></div>
+  <div class="lbscroll" id="lbTabs"></div>
+  <div class="lbkinds" id="lbKinds"></div>
+  <div class="lbqtypes" id="lbQTypes"></div>
+  <div id="lbBanter"></div>
+  <div id="lbList"></div>
+  <button class="lbrefresh" id="lbRefresh">↻ Muat ulang</button>
+ </div>
+</div>
+
+<!-- ===== MODAL CARA HITUNG POIN ===== -->
+<div class="modal-shade" id="scoreInfoModal" role="dialog" aria-modal="true" aria-labelledby="scoreInfoTitle">
+ <div class="modal-card">
+  <div class="auth-top"><span class="auth-pill">🌸 CARA HITUNG</span><button type="button" class="auth-close" id="scoreInfoClose" title="Tutup">✕</button></div>
+  <div class="si-hero"><h3 id="scoreInfoTitle">1 jawaban benar<br>= <span>1 poin</span></h3></div>
+  <ul class="si-list">
+  <li><span class="si-ico">⭐</span><div><b>Hasil terbaik saja</b><small>Main berulang tidak menumpuk poin.</small></div></li>
+  <li><span class="si-ico">🏆</span><div><b>Papan Skor</b><small>Poin terbanyak dalam satu sesi, per lesson dan jenis ujian.</small></div></li>
+  <li><span class="si-ico">👑</span><div><b>Klasemen</b><small>Poin terbaik semua lesson (Kotoba + Materi) dijumlahkan.</small></div></li>
+  <li><span class="si-ico">⚖️</span><div><b>Kalau seri</b><small>Akurasi lebih tinggi menang, lalu yang Tanpa Petunjuk.</small></div></li>
+  </ul>
+  <div class="si-ex"><div class="win"><span>🥇 29 benar dari 40</span><b>29 poin</b></div><div><span>🥈 4 benar dari 5</span><b>4 poin</b></div></div>
+  <p class="si-tip">💡 Mau naik peringkat? Ambil soal lebih banyak.</p>
+  <button type="button" class="about-close-btn" id="scoreInfoOk">Paham! がんばろう 🌸</button>
+ </div>
+</div>
+
+<script src="lesson1.js?v=7.14"></script>
+<script src="lesson2.js?v=7.14"></script>
+<script src="lesson3.js?v=7.14"></script>
+<script src="app.js?v=7.14"></script>
+<script src="tambahan.js?v=7.14"></script>
+<script src="papan.js?v=7.14"></script>
+<script src="materi1.js?v=7.14"></script>
+<script src="materi2.js?v=7.14"></script>
+<script src="materi3.js?v=7.14"></script>
+<script src="materi-ui.js?v=7.14"></script>
+<script src="kotoba-pribadi.js?v=7.17"></script>
+<script src="kotoba-dasar.js?v=1.2"></script>
+
+</body></html>
